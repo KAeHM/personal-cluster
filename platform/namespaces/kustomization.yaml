@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - dev.yaml
   - qa.yaml
+  - comunidades-qa.yaml
   - prod.yaml
   - network-dev.yaml
   - network-qa.yaml

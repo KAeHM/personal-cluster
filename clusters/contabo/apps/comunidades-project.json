@@ -81,6 +81,16 @@
         "kind": "IngressRouteTCP"
       }
     ],
+    "roles": [
+      {
+        "name": "release",
+        "description": "Sincronizar e acompanhar a aplicação de produção após uma release aprovada.",
+        "policies": [
+          "p, proj:comunidades:release, applications, get, comunidades/comunidades-prod, allow",
+          "p, proj:comunidades:release, applications, sync, comunidades/comunidades-prod, allow"
+        ]
+      }
+    ],
     "orphanedResources": {
       "warn": true,
       "ignore": [
