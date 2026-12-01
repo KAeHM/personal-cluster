@@ -21,3 +21,5 @@ resources:
   - profano.yaml
   - comunidades-project.json
   - comunidades-app.json
+  - comunidades-qa-project.yaml
+  - comunidades-qa-app.yaml

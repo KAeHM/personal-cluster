@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: comunidades-qa
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "51"
+spec:
+  project: comunidades-qa
+  source:
+    repoURL: git@github.com:KAeHM/comunidades-infra.git
+    targetRevision: main
+    path: environments/qa
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: comunidades-qa
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
