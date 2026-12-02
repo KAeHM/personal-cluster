@@ -8,13 +8,23 @@ spec:
     deployment:
       replicas: 2
     ports:
+      metrics:
+        asDefault: true
       web:
+        asDefault: true
         http:
           redirections:
             entryPoint:
               to: websecure
               scheme: https
               permanent: true
+      websecure:
+        asDefault: true
+      qaprivate:
+        port: 18443
+        protocol: TCP
+        expose:
+          default: false
     podDisruptionBudget:
       enabled: true
       minAvailable: 1

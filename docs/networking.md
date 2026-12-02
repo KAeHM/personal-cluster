@@ -29,6 +29,27 @@ O Comunidades oferece TURN/TLS pela porta 443 existente: Traefik termina TLS por
 
 ## Portas internas
 
+O gateway de QA usa `wg-qa` no cp-1, com pares individuais e UDP 51821. O
+DNS privado atende em `10.203.8.53`. O HTTPS de `qa.kaehm.dev` usa
+`10.203.8.10:443`. O gateway traduz somente esse destino para a porta
+30443 da interface privada do cp-3 e mantém a origem do dispositivo.
+O enlace IPIP entre os nós percorre `wg0` com MTU 1400. O cp-3 usa as duas
+rotas de retorno individuais. A lista de origem do Ingress fica no GitOps
+da aplicação. A porta 30443 permanece fechada nos firewalls da Contabo.
+
+A Application `ingress` instala o ponto de entrada `qaprivate` e o Service
+`traefik-qa-private` com `externalTrafficPolicy: Local`. As rotas sem ponto
+de entrada explícito continuam usando os pontos existentes. A rota web do QA
+precisa indicar `qaprivate` explicitamente. Se o cp-3 ficar sem uma réplica
+local do Traefik, o caminho privado fica indisponível.
+
+Nos dois nós, `ops/qa-vpn-route.sh` é instalado como
+`/usr/local/sbin/qa-vpn-route` e gerenciado por `ops/qa-vpn-route.service`.
+No gateway, `ops/qa-vpn-gateway.nft` corresponde à tabela exclusiva
+`qa_testers`. Para retirar o enlace, desative a unidade nos dois nós e
+reverta o Service e a entrada privada pelo GitOps. Valide o acesso pelo
+perfil e o HTTP 403 externo usando a candidata vigente.
+
 Entre os nós pela malha WireGuard:
 
 - TCP 6443 para os servidores K3s.
