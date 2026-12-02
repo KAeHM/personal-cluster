@@ -1,0 +1,13 @@
+[Unit]
+Description=Private QA route between the WireGuard gateway and the ingress edge
+Wants=network-online.target
+After=network-online.target wg-quick@wg0.service qa-vpn-firewall.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/qa-vpn-route start
+ExecStop=/usr/local/sbin/qa-vpn-route stop
+
+[Install]
+WantedBy=multi-user.target

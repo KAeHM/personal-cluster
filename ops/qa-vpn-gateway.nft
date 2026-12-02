@@ -1,0 +1,18 @@
+add table inet qa_testers
+flush table inet qa_testers
+table inet qa_testers {
+    chain local {
+        type filter hook input priority -10; policy accept;
+        iifname "wg-qa" ip daddr 10.203.8.53 udp dport 53 accept
+        iifname "wg-qa" ip daddr 10.203.8.53 tcp dport 53 accept
+        ip daddr 10.203.8.53 drop
+        iifname "wg-qa" drop
+    }
+    chain transit {
+        type filter hook forward priority -10; policy accept;
+        iifname "wg-qa" oifname "qa-edge" ip daddr 10.203.9.2 tcp dport 30443 ct original ip daddr 10.203.8.10 ct original proto-dst 443 accept
+        iifname "wg-qa" drop
+        oifname "wg-qa" ct state established,related accept
+        oifname "wg-qa" drop
+    }
+}
