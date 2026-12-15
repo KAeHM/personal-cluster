@@ -40,3 +40,16 @@ timeout(time: 20, unit: 'MINUTES') {
         }
     }
 }
+
+pipelineJob('library-smoke') {
+    description('Carrega a versão fixada da biblioteca e verifica o perfil Python em um pod descartável.')
+    logRotator { daysToKeep(14); numToKeep(15) }
+    definition {
+        cps {
+            sandbox()
+            script("""@Library('kaehm-ci') _
+verifyPlatform('python')
+""")
+        }
+    }
+}

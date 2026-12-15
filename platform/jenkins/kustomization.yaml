@@ -4,6 +4,7 @@ resources:
   - access.yaml
   - controller.yaml
   - jenkins-local-sealed.json
+  - jenkins-library-sealed.json
   - jenkins-backup-sealed.json
   - backup.yaml
   - monitoring.yaml

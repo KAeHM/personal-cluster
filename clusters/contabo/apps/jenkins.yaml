@@ -11,6 +11,7 @@ spec:
     - {namespace: ci-build, server: "https://kubernetes.default.svc"}
   clusterResourceWhitelist:
     - {group: "", kind: Namespace}
+    - {group: scheduling.k8s.io, kind: PriorityClass}
   namespaceResourceWhitelist:
     - {group: "", kind: ConfigMap}
     - {group: "", kind: ServiceAccount}

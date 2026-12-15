@@ -132,3 +132,14 @@ spec:
         - ipBlock: {cidr: 10.70.0.13/32}
         - ipBlock: {cidr: 10.43.0.1/32}
       ports: [{port: 6443}, {port: 443}]
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: jenkins-disposable
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+value: -10
+globalDefault: false
+preemptionPolicy: Never
+description: Agentes temporários do Jenkins, sem preempção de cargas da plataforma.

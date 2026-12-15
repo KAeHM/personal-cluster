@@ -34,6 +34,7 @@ jenkins:
         restrictedPssSecurityContext: true
         templates:
           - name: node
+            id: contabo-node
             label: node
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -46,6 +47,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -105,6 +108,7 @@ jenkins:
                   - name: CI
                     value: 'true'
           - name: node-postgres
+            id: contabo-node-postgres
             label: node-postgres
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -117,6 +121,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -219,8 +225,11 @@ jenkins:
                       - ci
                       - -d
                       - ci
-                    periodSeconds: 3
+                    initialDelaySeconds: 8
+                    timeoutSeconds: 5
+                    periodSeconds: 6
           - name: node-pg16
+            id: contabo-node-pg16
             label: node-pg16
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -233,6 +242,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -335,8 +346,11 @@ jenkins:
                       - ci
                       - -d
                       - ci
-                    periodSeconds: 3
+                    initialDelaySeconds: 8
+                    timeoutSeconds: 5
+                    periodSeconds: 6
           - name: python
+            id: contabo-python
             label: python
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -349,6 +363,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -408,6 +424,7 @@ jenkins:
                   - name: CI
                     value: 'true'
           - name: kubernetes
+            id: contabo-kubernetes
             label: kubernetes
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -420,6 +437,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -479,6 +498,7 @@ jenkins:
                   - name: CI
                     value: 'true'
           - name: playwright
+            id: contabo-playwright
             label: playwright
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -491,6 +511,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -550,6 +572,7 @@ jenkins:
                   - name: CI
                     value: 'true'
           - name: android
+            id: contabo-android
             label: android
             nodeUsageMode: EXCLUSIVE
             serviceAccount: ci-agent
@@ -562,6 +585,8 @@ jenkins:
               spec:
                 automountServiceAccountToken: false
                 enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
@@ -621,10 +646,23 @@ jenkins:
                   - name: CI
                     value: 'true'
 unclassified:
+  globalUntrustedLibraries:
+    libraries:
+      - name: kaehm-ci
+        defaultVersion: "04ceba5b876c968fd4c4d7f6df83cf0ba705890e"
+        implicit: false
+        allowVersionOverride: false
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                id: kaehm-ci-library
+                remote: "http://127.0.0.1:8090/kaehm-ci.git"
   location:
     url: "https://jenkins.kaehm.dev/"
   prometheusConfiguration:
     useAuthenticatedEndpoint: false
+    collectDiskUsage: false
   globalDefaultFlowDurabilityLevel:
     durabilityHint: MAX_SURVIVABILITY
 jobs:
