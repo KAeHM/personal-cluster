@@ -9,7 +9,10 @@ import java.net.http.*
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import java.util.logging.Logger
+import jenkins.model.InterruptedBuildAction
 import jenkins.model.Jenkins
+import org.jenkinsci.plugins.workflow.libs.GlobalUntrustedLibraries
+import org.jenkinsci.plugins.workflow.libs.LibrariesAction
 import jenkins.util.Timer
 
 class OrblivioChecks {
@@ -76,19 +79,33 @@ class OrblivioChecks {
             it.app.id.toString() == credential.appID && it.head_sha == sha }.max { it.id }
     }
 
-    void reconcile(job, String id) {
+    // A controller upgrade can resume a build with the former deadline. Only
+    // a Jenkins timeout on an older immutable pin can be retried automatically.
+    static boolean expiredOnPreviousPin(run, String pin) {
+        if (!run || run.isBuilding() || run.result != Result.ABORTED || !(pin ==~ /[a-f0-9]{40}/)) return false
+        if (run.startTimeInMillis < System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2)) return false
+        def causes = run.getAction(InterruptedBuildAction)?.causes
+        if (causes?.size() != 1 || causes.first().class.name !=
+            'org.jenkinsci.plugins.workflow.steps.TimeoutStepExecution$ExceededTimeout') return false
+        def previous = run.getAction(LibrariesAction)?.libraries?.find { it.name == 'kaehm-ci' }?.version
+        previous ==~ /[a-f0-9]{40}/ && previous != pin
+    }
+
+    void reconcile(job, String id, String pin) {
         def check = latest(id)
         def run = job.builds.limit(100).find { identity(it) == id }
         def url = run ? LINK + run.number + '/' : null
-        if (check?.status == 'completed' && (!run || check.details_url == url ||
+        boolean retry = check?.status == 'completed' && check.conclusion == 'cancelled' &&
+            check.details_url == url && expiredOnPreviousPin(run, pin)
+        if (!retry && check?.status == 'completed' && (!run || check.details_url == url ||
             (check.details_url?.startsWith(LINK) && check.details_url.tokenize('/').last().toInteger() > run.number))) return
         def head = id.split(':')[3]
-        if (!run) {
+        if (!run || retry) {
             if (job.inQueue || job.isBuilding()) return
             def params = new ParametersAction(new StringParameterValue('REVISION', id))
             if (job.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','GitHub revision')), params)) {
                 log.info("Enqueued ${id}")
-                if (!check) api('check-runs','POST',[name:CHECK,head_sha:head,external_id:id,status:'queued',details_url:LINK])
+                if (!check || retry) api('check-runs','POST',[name:CHECK,head_sha:head,external_id:id,status:'queued',details_url:LINK])
             }
             return
         }
@@ -133,7 +150,13 @@ class OrblivioChecks {
                 if (old && old.status != 'completed') api("check-runs/${old.id}",'PATCH',[status:'completed',conclusion:'cancelled'])
             }
         }
-        ids.each { reconcile(job,it) }
+        String pin = GlobalUntrustedLibraries.get().libraries.find { it.name == 'kaehm-ci' }?.defaultVersion
+        // Run the short library probe first, as only one agent fits the quota.
+        def source = j.getItem('library-source')
+        if (expiredOnPreviousPin(source?.lastBuild, pin) && !job.isBuilding() && !job.inQueue) {
+            if (source.inQueue || source.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','CI library upgrade')))) return
+        }
+        ids.each { reconcile(job,it,pin) }
     }
 }
 
