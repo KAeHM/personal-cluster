@@ -658,6 +658,28 @@ credentials:
               owner: KAeHM
               privateKey: "${GH_APP_KEY}"
               description: Read only · Jenkins shared library
+          - gitHubApp:
+              id: orblivio-source
+              scope: GLOBAL
+              appID: "${CI_APP_ID}"
+              privateKey: "${CI_APP_KEY}"
+              defaultPermissionsStrategy: CONTENTS_READ
+              repositoryAccessStrategy:
+                specificRepositories:
+                  owner: KAeHM
+                  repositories:
+                    - comunidades
+          - gitHubApp:
+              id: orblivio-checks
+              scope: SYSTEM
+              appID: "${CI_APP_ID}"
+              privateKey: "${CI_APP_KEY}"
+              defaultPermissionsStrategy: INHERIT_ALL
+              repositoryAccessStrategy:
+                specificRepositories:
+                  owner: KAeHM
+                  repositories:
+                    - comunidades
           - string:
               scope: SYSTEM
               id: webhook-hmac
@@ -670,7 +692,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "97ee8ee38c3ae8596d230d531d22b4b04d02674c"
+        defaultVersion: "cf977f16c014e600d773603ce62f7ad8ac5d1c94"
         implicit: false
         allowVersionOverride: false
         retriever:

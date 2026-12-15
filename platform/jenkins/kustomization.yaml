@@ -4,6 +4,7 @@ resources:
   - access.yaml
   - controller.yaml
   - jenkins-github-sealed.json
+  - jenkins-ci-app-sealed.json
   - jenkins-backup-sealed.json
   - backup.yaml
   - monitoring.yaml
@@ -16,5 +17,6 @@ configMapGenerator:
       - install-plugins.py
       - controller.yml
       - jobs.groovy
+      - orblivio.groovy
       - nginx.conf
       - backup.py
