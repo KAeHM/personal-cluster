@@ -45,6 +45,8 @@ for line in files["plugins.lock"].splitlines():
     check(name not in plugins and re.fullmatch(r"[a-f0-9]{64}", digest), name)
     plugins.add(name)
 
+check("github-checks" not in plugins, "Read-only GitHub App cannot publish check runs")
+
 quota = resource("ResourceQuota", "agent-cap")["spec"]["hard"]
 check(quota["pods"] == "1" and quota["persistentvolumeclaims"] == "0", "Agent quota")
 priority = resource("PriorityClass", "jenkins-disposable")
