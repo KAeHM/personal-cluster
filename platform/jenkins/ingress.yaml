@@ -35,3 +35,27 @@ metadata:
 spec:
   ipAllowList:
     sourceRange: ["10.203.7.2/32"]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jenkins-hook
+  namespace: ci-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [jenkins.kaehm.dev]
+      secretName: jenkins-tls
+  rules:
+    - host: jenkins.kaehm.dev
+      http:
+        paths:
+          - path: /github-webhook/
+            pathType: Exact
+            backend:
+              service:
+                name: jenkins
+                port: {name: hook}

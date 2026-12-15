@@ -72,10 +72,15 @@ for template in cloud["templates"]:
         check({"cpu", "memory", "ephemeral-storage"} <= container["resources"]["limits"].keys(), key)
 
 check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android"}, "Profiles")
-for name in ("platform-smoke", "library-smoke"):
+for name in ("platform-smoke", "library-smoke", "library-source"):
     check(f"pipelineJob('{name}')" in files["jobs.groovy"], name)
 library, = jc["unclassified"]["globalUntrustedLibraries"]["libraries"]
 check(re.fullmatch("[a-f0-9]{40}", library["defaultVersion"]) and not library["allowVersionOverride"], "Library pin")
 check(resource("Ingress", "jenkins")["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.entrypoints"] == "qaprivate", "Public UI")
+hook, = resource("Ingress", "jenkins-hook")["spec"]["rules"][0]["http"]["paths"]
+check(hook["path"] == "/github-webhook/" and hook["pathType"] == "Exact" and
+      hook["backend"]["service"]["port"]["name"] == "hook", "Unexpected public route")
+check("github" in config["securityRealm"] and "local" not in config["securityRealm"], "GitHub sign-in")
+check(library["retriever"]["modernSCM"]["scm"]["git"]["credentialsId"] == "kaehm-library", "App authentication")
 json.loads(resource("ConfigMap", "jenkins-dashboard")["data"]["jenkins.json"])
 print(f"Verified {len(docs)} resources, {len(plugins)} plugin pins and {len(profiles)} agent profiles.")
