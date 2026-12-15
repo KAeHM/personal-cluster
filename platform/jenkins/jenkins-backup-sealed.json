@@ -1,0 +1,22 @@
+{
+  "kind": "SealedSecret",
+  "apiVersion": "bitnami.com/v1alpha1",
+  "metadata": {
+    "name": "jenkins-backup",
+    "namespace": "ci-system"
+  },
+  "spec": {
+    "template": {
+      "metadata": {
+        "name": "jenkins-backup",
+        "namespace": "ci-system"
+      },
+      "type": "Opaque"
+    },
+    "encryptedData": {
+      "AWS_ACCESS_KEY_ID": "AgAuZ1GqtCsoczFPz631mjpHECW7uDOBEH4Yl0N1ervLhsvYn+E+OpPrWNqNNzNxu3qeqZaVjtiag/Vicf/A25a2keOjQicubmsB3BOVGNOUEdSOoAccimDfQQgppETasxF4fjd31Twkk0EHPObTVPlrD7J71ad+nPXzMbGmcLjZMN1rkur9VznNkSuBELq0tWpDfenPeOrp7wlDYsxbxTgVypDPUq98BVxsIZQd86ydCxIDQtCu8ymVIH92ctIvRIBTMGEIs+R1qG6gQV+3eqNeldN7aHrmYBUR4wzz6xsy2sRknjBAbK8Nvyu/3Zcq0mFFWzgVETt4JBS5S3fs85cdcSugFJuTaRPYhlzetDDIAFLgiPb49SjfAKkPci2+LpGRK8JM7lsmFkgWYQGfGbohfT0jKKdTK7rHpjt/TmGkMOJBAQ3ON8otsiyPDEtjCP0x4S/vzNgu6f4V7NyjEdC1Q2L+W9Cz5MXzZ/yhb9Wd95qcoHhdMchQncqHoRxvgtPpAsPmamY6cD9WqWOot4D6X6KPbaIGbOD6It9rArfcR9g5QDh5y8G6bzd6ozDBjn5FTQ9XftddvRj9XQvxYt39j0eKzBjYATUewTrhpFYrQDgdzOD6FJxU657MOUept8fnDN2GzK7eCkoUI7K99RK8UWj3bf6CayyjRT50LURP+RyQMn3C0xZIq/7iO7t/P5oVMm+8mqANHitqGOupcL6O0bW9nA==",
+      "AWS_SECRET_ACCESS_KEY": "AgAr3WNbK02pQ6o1NSYOTBdrrG9LowkPo3jhrR/Nvci3pjbFmbW0jzYG/Sn72X4jOBcrBm/mx7/p8NJ9xBERtCsNoqpvAg/jFBgZ8Bdy9xttBKoMNZ0L7Nvk90oV4miqwJlqp7apGKWDGe8hVZknQTo4zqEVmP8uYFAiMq6klI2QyfMrcehe9z+796d/W/jhc+XFV1Vzzy1goM3C1qfDpjxWPhnhaCFIptOt8bWDVKjzmnqe30M6I0gQ2g3IzeMlJhVUcpEZrLpPFWsEcNQ9YvhecdFGb4PDydabbm2x34hCxsCmMBqWHiyShG809sZCYqwazVdLaVvOLNBNIWsitCiptabTZZ4Kcv8NvPD8+QHs7XhsQTYVTNffm/9DeMySXtSoQhDOl/USD8VahWUrgQxqS90VSOrs6Cfq3fHAIaSE5f9NC5gaC6UEEuPoE3ekT8N+7KwpoCGN+Wif/Spuj/ZS8ftlVjW8nvRlGfS/CGhaNFCcRjI5HwLZsRs04e4UZr9Ci1uAQLQ1h6UM7U+JQVcPJUUYATCUyllL58yThng/U70wjBwB/naeVK8kLqKor1q2ae8Td5ZBiDbQ4ax4DfO2T9O46gACkEsc8YJwTWrxQ1dNxEpnISJQBYx1a1Zh5VwEqUzYmQcuU6Yq7kPF2/PZHPscQQ09IcCSf4UGb1EYZmQBlXEkqx0UEJ1UxEaMs0EITpt+iv/OMVaPypecloQCwiip3Vo5xFOpHQeZ0EpisehIkJZN81Vb",
+      "S3_BUCKET": "AgBYc92ZXMbB0+p6dcgtV7UdGMwrFH9vWETV3VgPINWw7+APM4U4doUfUgAOhHL1nzAuAMf0NYrtdwvakIWjj7K1fLdLNYf5HbYOp4BYS7nKOieVm8ooEZwLlfNCo5fEDAw3TcpWF8y1lOu0zF2wbCfJY51uluiKu7QOrathZlADRr1TCiX/pPwhgC2706yvjUmU1G49vhcr24Z9dujqtvw3mewAKf0h+/IP6N82oo3VX8qox64fpLaSA1PP/0xawQeBbQofZA7FoMKX7IQT39gBJla7l5gmHKYTRwTnRgPfZ90hz6TvPJeWV0FYwWey6jcxG0nyp28JNgW/PkewNpmxhgNYP3BmemtZll4v4sy/JbmakIgk1aUudgXjyD0PiY/uiLMLjtMW9lgZUt6zJgISkTSNNfIAwnBm22Ph2s0pwhOM19o8v/2QEeaPVDB1+kdaGVvd4/RVpa9Mwa3/HGSls6BL1OwF9Ya1aIF9wrcBmZhtwMo92UnvtJXAFoVjBqt0q9RtFWD8CvVnUIG79EJKtT1TO43io5u1du+EIov3k1EdHnEcswJIQ4f8iq0LEcTrli/B4KjakzFIzysGpoG8K0+1mO3GAYOrnw88IZY+N57yW5PnWNFtgEJDqDSyAJ0H2kbEEXNl+EyAaDOG3xaqa/d6WBWQPP7rweXL5ujJfryj2l3ljriA94uXyuAyNMSuLij5mZLBrNApq42CGIpovF3R6UqXRkmSSaEe8CS7YICJT6OzpInFtr4rJssiRnfSQOsp"
+    }
+  }
+}

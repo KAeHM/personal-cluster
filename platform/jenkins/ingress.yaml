@@ -1,0 +1,37 @@
+# The dashboard only accepts traffic from the private Traefik entrypoint.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jenkins
+  namespace: ci-system
+  annotations:
+    external-dns.kaehm.dev/publish: "true"
+    external-dns.kubernetes.io/ttl: "60"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: qaprivate
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: ci-system-jenkins-admin@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [jenkins.kaehm.dev]
+      secretName: jenkins-tls
+  rules:
+    - host: jenkins.kaehm.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jenkins
+                port: {name: ingress}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: jenkins-admin
+  namespace: ci-system
+spec:
+  ipAllowList:
+    sourceRange: ["10.203.7.2/32"]

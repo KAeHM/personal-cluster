@@ -13,6 +13,7 @@ resources:
   - monitoring.yaml
   - loki.yaml
   - tempo.yaml
+  - jenkins.yaml
   - alloy.yaml
   - observability-config.yaml
   - grafana.yaml

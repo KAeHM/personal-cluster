@@ -32,4 +32,6 @@ Cluster provisionado em 8 de outubro de 2026. Os quatro nós estão `Ready`, o e
 
 O acesso Kubernetes local usa `~/.kube/personal-contabo.yaml` pelo túnel criado por `ops/kube-tunnel.ps1`; ele não é mesclado com outros kubeconfigs. A fundação AWS já possui organização, SSO, orçamento de US$ 20, guardas de custo, o domínio `kaehm.dev` e o bucket de recuperação. O uploader dedicado está ativo e um snapshot real do etcd foi validado no S3. O token do servidor está protegido no SSM e a automação de DNS e HTTPS usa credenciais separadas, mínimas e seladas. O endereço `probe.kaehm.dev` validou a publicação e o certificado nos dois nós de borda; aplicações podem declarar nomes como `api.taeria.kaehm.dev` sob demanda. Argo CD e Grafana usam `argo.kaehm.dev` e `grafana.kaehm.dev`, sempre com HTTPS e autenticação própria.
 
+O [Jenkins](docs/jenkins.md) usa acesso privado, um agente Kubernetes descartável por vez e backup externo do histórico. A configuração da plataforma é independente das pipelines das aplicações.
+
 Leia [arquitetura](docs/architecture.md), [DNS e HTTPS](docs/dns-and-tls.md), [observabilidade](docs/observability.md), [inventário](docs/inventory.md), [fundação AWS](docs/aws-foundation.md), [bootstrap](bootstrap/README.md), [entrega](docs/delivery.md) e [recuperação](docs/recovery.md).

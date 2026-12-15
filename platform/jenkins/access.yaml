@@ -1,0 +1,145 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci-build
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: jenkins, namespace: ci-system}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: ci-agent, namespace: ci-build}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: agents, namespace: ci-build}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, delete, get, list, patch, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [pods/log, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-agents, namespace: ci-build}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: agents}
+subjects:
+  - {kind: ServiceAccount, name: jenkins, namespace: ci-system}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: agent-cap, namespace: ci-build}
+spec:
+  hard:
+    pods: "1"
+    limits.cpu: "2"
+    limits.memory: 4Gi
+    limits.ephemeral-storage: 15Gi
+    persistentvolumeclaims: "0"
+    services: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: agent-defaults, namespace: ci-build}
+spec:
+  limits:
+    - type: Container
+      default: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+      defaultRequest: {cpu: 100m, memory: 256Mi, ephemeral-storage: 200Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: disposable, namespace: ci-build}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ci-system}}
+          podSelector: {matchLabels: {app: jenkins}}
+      ports: [{protocol: TCP, port: 8080}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 62.84.182.225/32, 212.47.79.135/32]
+      ports: [{protocol: TCP, port: 443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: jenkins, namespace: ci-system}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+      ports: [{port: 8081}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ci-build}}
+          podSelector: {matchLabels: {ci.kaehm.dev/agent: jenkins}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: prometheus}}
+      ports: [{port: 8080}]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10]
+      ports: [{protocol: TCP, port: 443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: apiserver, namespace: ci-system}
+spec:
+  podSelector: {matchLabels: {app: jenkins}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.70.0.11/32}
+        - ipBlock: {cidr: 10.70.0.12/32}
+        - ipBlock: {cidr: 10.70.0.13/32}
+        - ipBlock: {cidr: 10.43.0.1/32}
+      ports: [{port: 6443}, {port: 443}]
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: jenkins-disposable
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+value: -10
+globalDefault: false
+preemptionPolicy: Never
+description: Agentes temporários do Jenkins, sem preempção de cargas da plataforma.

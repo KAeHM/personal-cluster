@@ -1,0 +1,671 @@
+jenkins:
+  systemMessage: "CI pessoal · Somente jobs internos autorizados"
+  numExecutors: 0
+  mode: EXCLUSIVE
+  disableRememberMe: true
+  slaveAgentPort: -1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "KAeHM"
+          password: "${LOCAL_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - user:
+            name: "KAeHM"
+            permissions:
+              - "Overall/Administer"
+  clouds:
+    - kubernetes:
+        name: "kubernetes"
+        serverUrl: "https://kubernetes.default.svc"
+        namespace: "ci-build"
+        jenkinsUrl: "http://jenkins.ci-system.svc.cluster.local:8080/"
+        webSocket: true
+        containerCapStr: "1"
+        connectTimeout: 15
+        readTimeout: 45
+        maxRequestsPerHostStr: "16"
+        podLabels:
+          - key: "ci.kaehm.dev/agent"
+            value: "jenkins"
+        restrictedPssSecurityContext: true
+        templates:
+          - name: node
+            id: contabo-node
+            label: node
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+          - name: node-postgres
+            id: contabo-node-postgres
+            label: node-postgres
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 800m
+                      memory: 1536Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1250m
+                      memory: 3Gi
+                      ephemeral-storage: 12Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+                  - name: DATABASE_URL
+                    value: postgresql://ci@127.0.0.1:5432/ci
+                - name: postgres
+                  image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 300Mi
+                    limits:
+                      cpu: 250m
+                      memory: 512Mi
+                      ephemeral-storage: 2Gi
+                  env:
+                  - name: POSTGRES_USER
+                    value: ci
+                  - name: POSTGRES_DB
+                    value: ci
+                  - name: POSTGRES_HOST_AUTH_METHOD
+                    value: trust
+                  - name: PGDATA
+                    value: /tmp/pgdata
+                  args:
+                  - postgres
+                  - -c
+                  - listen_addresses=127.0.0.1
+                  readinessProbe:
+                    exec:
+                      command:
+                      - pg_isready
+                      - -h
+                      - 127.0.0.1
+                      - -U
+                      - ci
+                      - -d
+                      - ci
+                    initialDelaySeconds: 8
+                    timeoutSeconds: 5
+                    periodSeconds: 6
+          - name: node-pg16
+            id: contabo-node-pg16
+            label: node-pg16
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 800m
+                      memory: 1536Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1250m
+                      memory: 3Gi
+                      ephemeral-storage: 12Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+                  - name: DATABASE_URL
+                    value: postgresql://ci@127.0.0.1:5432/ci
+                - name: postgres
+                  image: postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 300Mi
+                    limits:
+                      cpu: 250m
+                      memory: 512Mi
+                      ephemeral-storage: 2Gi
+                  env:
+                  - name: POSTGRES_USER
+                    value: ci
+                  - name: POSTGRES_DB
+                    value: ci
+                  - name: POSTGRES_HOST_AUTH_METHOD
+                    value: trust
+                  - name: PGDATA
+                    value: /tmp/pgdata
+                  args:
+                  - postgres
+                  - -c
+                  - listen_addresses=127.0.0.1
+                  readinessProbe:
+                    exec:
+                      command:
+                      - pg_isready
+                      - -h
+                      - 127.0.0.1
+                      - -U
+                      - ci
+                      - -d
+                      - ci
+                    initialDelaySeconds: 8
+                    timeoutSeconds: 5
+                    periodSeconds: 6
+          - name: python
+            id: contabo-python
+            label: python
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+          - name: kubernetes
+            id: contabo-kubernetes
+            label: kubernetes
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: alpine/k8s:1.36.1@sha256:692239d739589247c4a791205ed9619c28ae85a21286e19a6211c04a62c56668
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+          - name: playwright
+            id: contabo-playwright
+            label: playwright
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+          - name: android
+            id: contabo-android
+            label: android
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  supplementalGroupsPolicy: Strict
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  image: cimg/android:2026.11@sha256:6cae691b107d632623af599e493873be4290c198b3ab702e3941990689ce4196
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    # The Android SDK under /home/circleci is readable by GID 1002.
+                    runAsGroup: 1002
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+unclassified:
+  globalUntrustedLibraries:
+    libraries:
+      - name: kaehm-ci
+        defaultVersion: "97ee8ee38c3ae8596d230d531d22b4b04d02674c"
+        implicit: false
+        allowVersionOverride: false
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                id: kaehm-ci-library
+                remote: "http://127.0.0.1:8090/kaehm-ci.git"
+  location:
+    url: "https://jenkins.kaehm.dev/"
+  prometheusConfiguration:
+    useAuthenticatedEndpoint: false
+    collectDiskUsage: false
+  globalDefaultFlowDurabilityLevel:
+    durabilityHint: MAX_SURVIVABILITY
+jobs:
+  - file: /opt/jenkins-config/jobs.groovy
