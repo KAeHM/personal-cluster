@@ -23,6 +23,7 @@ spec:
     - {group: bitnami.com, kind: SealedSecret}
     - {group: networking.k8s.io, kind: NetworkPolicy}
     - {group: networking.k8s.io, kind: Ingress}
+    - {group: traefik.io, kind: Middleware}
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}
     - {group: monitoring.coreos.com, kind: ServiceMonitor}

@@ -7,6 +7,7 @@ resources:
   - jenkins-backup-sealed.json
   - backup.yaml
   - monitoring.yaml
+  - ingress.yaml
 configMapGenerator:
   - name: jenkins-config
     namespace: ci-system

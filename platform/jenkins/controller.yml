@@ -59,7 +59,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -79,7 +79,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -128,7 +130,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -148,7 +150,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -178,9 +182,11 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
-                    runAsUser: 999
-                    runAsGroup: 999
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
                   resources:
                     requests:
                       cpu: 100m
@@ -240,7 +246,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -260,7 +266,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -290,9 +298,11 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
-                    runAsUser: 999
-                    runAsGroup: 999
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
                   resources:
                     requests:
                       cpu: 100m
@@ -352,7 +362,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -372,7 +382,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -421,7 +433,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -441,7 +453,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -490,7 +504,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -510,7 +524,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
@@ -559,7 +575,7 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: &id001
+                    capabilities:
                       drop:
                       - ALL
                     runAsUser: 1000
@@ -579,7 +595,9 @@ jenkins:
                   imagePullPolicy: IfNotPresent
                   securityContext:
                     allowPrivilegeEscalation: false
-                    capabilities: *id001
+                    capabilities:
+                      drop:
+                      - ALL
                     runAsUser: 1000
                     runAsGroup: 1000
                   resources:
