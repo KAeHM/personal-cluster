@@ -590,6 +590,7 @@ jenkins:
                 securityContext:
                   runAsNonRoot: true
                   fsGroup: 1000
+                  supplementalGroupsPolicy: Strict
                   seccompProfile:
                     type: RuntimeDefault
                 nodeSelector:
@@ -624,7 +625,8 @@ jenkins:
                       drop:
                       - ALL
                     runAsUser: 1000
-                    runAsGroup: 1000
+                    # The Android SDK under /home/circleci is readable by GID 1002.
+                    runAsGroup: 1002
                   resources:
                     requests:
                       cpu: 900m

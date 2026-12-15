@@ -15,7 +15,7 @@ def probes = [
   'python': 'python3 --version',
   'kubernetes': 'kubectl version --client && kustomize version',
   'playwright': 'node -v && ls /ms-playwright',
-  'android': 'java -version && test -d "$ANDROID_HOME"'
+  'android': 'java -version && test -x "$ANDROID_HOME/platform-tools/adb" && ls "$ANDROID_HOME/platforms" && ls "$ANDROID_HOME/build-tools"'
 ]
 def profile = params.PROFILE
 if (!probes.containsKey(profile)) error('Perfil inválido')
