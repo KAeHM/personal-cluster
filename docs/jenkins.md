@@ -23,7 +23,8 @@ Para validar os manifests sem acessar o cluster, execute `python3 ops/check-jenk
 
 1. Execute [platform-smoke](https://jenkins.kaehm.dev/job/platform-smoke/) com um dos perfis. Confira `Finished: SUCCESS` e a remoção do pod.
 2. Execute [library-smoke](https://jenkins.kaehm.dev/job/library-smoke/) para carregar a revisão fixada da biblioteca e rodar Python em um agente novo.
-3. Em caso de fila, confira primeiro o estado do pod e a quota. Para uma imagem ainda ausente no worker, aguarde o download. O perfil Android é o maior.
+3. Ao adicionar um job via Job DSL, confira se ele aparece no painel. Se estiver ausente após a primeira inicialização, use `Gerenciar Jenkins` → `Configuration as Code` → `Reload configuration` e verifique novamente.
+4. Em caso de fila, confira primeiro o estado do pod e a quota. Para uma imagem ainda ausente no worker, aguarde o download. O perfil Android é o maior.
 
 ```sh
 kubectl --context personal-contabo -n argocd get application jenkins
