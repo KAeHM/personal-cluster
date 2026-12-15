@@ -74,7 +74,7 @@ for template in cloud["templates"]:
         check({"cpu", "memory", "ephemeral-storage"} <= container["resources"]["limits"].keys(), key)
 
 check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android"}, "Profiles")
-for name in ("platform-smoke", "library-smoke", "library-source"):
+for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify"):
     check(f"pipelineJob('{name}')" in files["jobs.groovy"], name)
 library, = jc["unclassified"]["globalUntrustedLibraries"]["libraries"]
 check(re.fullmatch("[a-f0-9]{40}", library["defaultVersion"]) and not library["allowVersionOverride"], "Library pin")
@@ -84,5 +84,15 @@ check(hook["path"] == "/github-webhook/" and hook["pathType"] == "Exact" and
       hook["backend"]["service"]["port"]["name"] == "hook", "Unexpected public route")
 check("github" in config["securityRealm"] and "local" not in config["securityRealm"], "GitHub sign-in")
 check(library["retriever"]["modernSCM"]["scm"]["gitSource"]["credentialsId"] == "kaehm-library", "App authentication")
+apps = {item["gitHubApp"]["id"]: item["gitHubApp"] for item in
+        jc["credentials"]["system"]["domainCredentials"][0]["credentials"] if "gitHubApp" in item}
+for cred, scope, mode in [("orblivio-source", "GLOBAL", "CONTENTS_READ"), ("orblivio-checks", "SYSTEM", "INHERIT_ALL")]:
+    app = apps[cred]
+    check(app["scope"] == scope and app["defaultPermissionsStrategy"] == mode, cred)
+    check(app["repositoryAccessStrategy"] == {"specificRepositories": {
+        "owner": "KAeHM", "repositories": ["comunidades"]}}, cred)
+check("orblivio-checks" not in files["jobs.groovy"], "Check publishing must stay on controller")
+check("orblivio.groovy" in files and "orblivioVerify(params.REVISION)" in files["jobs.groovy"], "Verifier")
+check(set(resource("SealedSecret", "jenkins-ci-app")["spec"]["encryptedData"]) == {"CI_APP_ID", "CI_APP_KEY"}, "CI keys")
 json.loads(resource("ConfigMap", "jenkins-dashboard")["data"]["jenkins.json"])
 print(f"Verified {len(docs)} resources, {len(plugins)} plugin pins and {len(profiles)} agent profiles.")

@@ -1,0 +1,150 @@
+// Controller-only reconciliation. The job never receives the Checks credential.
+// A cold start recovers from GitHub Checks and the persisted job parameters.
+import com.cloudbees.plugins.credentials.SystemCredentialsProvider
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurperClassic
+import hudson.model.*
+import hudson.security.ACL
+import java.net.http.*
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
+import jenkins.model.Jenkins
+import jenkins.util.Timer
+
+class OrblivioChecks {
+    static final String REPO = 'KAeHM/comunidades'
+    static final String CHECK = 'Jenkins / Orblivio verify'
+    static final String JOB = 'orblivio-verify'
+    static final String LINK = "https://jenkins.kaehm.dev/job/${JOB}/"
+    static final String START = '2026-12-15T19:34:00Z'
+    static final Logger log = Logger.getLogger('ci.orblivio')
+    final http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    final Map candidates = [:]
+    def credential
+
+    def api(String path, String method = 'GET', Map data = null) {
+        def req = HttpRequest.newBuilder(URI.create("https://api.github.com/repos/${REPO}/${path}"))
+            .header('Accept','application/vnd.github+json').header('User-Agent','KAeHM-CI')
+            .header('Authorization', 'Bearer ' + credential.password.plainText)
+            .timeout(Duration.ofSeconds(20))
+        if (data != null) req.header('Content-Type','application/json').method(method,
+            HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(data)))
+        def response = http.send(req.build(), HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() >= 300) throw new IOException("GitHub ${method} ${path} HTTP ${response.statusCode()}")
+        new JsonSlurperClassic().parseText(response.body())
+    }
+
+    static boolean eligible(p) {
+        p.base.ref == 'main' && p.base.repo.full_name == REPO && p.head.repo?.full_name == REPO &&
+            p.head.repo.private && p.user.login == 'KAeHM' && p.updated_at >= START
+    }
+
+    static boolean panel(path) {
+        path ==~ /(?:apps\/admin\/.*|server\/admin\/.*|tests\/panel\/.*|tsconfig\.admin\.json|ops\/orblivio\/admin-role\.sql|docs\/37-admin-console\.md)/
+    }
+
+    String revision(p, String main) {
+        def n = p.number
+        def head = p.head.sha
+        def key = "${n}:${main}:${head}".toString()
+        if (candidates.containsKey(key)) return candidates[key]
+        def pr = api("pulls/${n}")
+        if (!eligible(pr) || pr.state != 'open' || !pr.mergeable || !pr.merge_commit_sha ||
+            pr.base.sha != main || pr.head.sha != head) return null
+        if (pr.changed_files <= 100) {
+            def files = api("pulls/${n}/files?per_page=100")
+            if (files && files.size() == pr.changed_files &&
+                files.every { panel(it.filename) && (!it.previous_filename || panel(it.previous_filename)) }) {
+                candidates[key] = null
+                return null
+            }
+        }
+        def merge = api("git/commits/${pr.merge_commit_sha}")
+        if (merge.parents*.sha != [main,head]) return null
+        candidates[key] = "orb1:${key}:${merge.sha}:${merge.tree.sha}".toString()
+    }
+
+    static String identity(run) {
+        run?.getAction(ParametersAction)?.getParameter('REVISION')?.value
+    }
+
+    def latest(String id) {
+        def sha = id.split(':')[3]
+        def result = api("commits/${sha}/check-runs?app_id=${credential.appID}&filter=all&per_page=100")
+        result.check_runs.findAll { it.name == CHECK && it.external_id == id &&
+            it.app.id.toString() == credential.appID && it.head_sha == sha }.max { it.id }
+    }
+
+    void reconcile(job, String id) {
+        def check = latest(id)
+        def run = job.builds.limit(100).find { identity(it) == id }
+        def url = run ? LINK + run.number + '/' : null
+        if (check?.status == 'completed' && (!run || check.details_url == url ||
+            (check.details_url?.startsWith(LINK) && check.details_url.tokenize('/').last().toInteger() > run.number))) return
+        def head = id.split(':')[3]
+        if (!run) {
+            if (job.inQueue || job.isBuilding()) return
+            def params = new ParametersAction(new StringParameterValue('REVISION', id))
+            if (job.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','GitHub revision')), params)) {
+                log.info("Enqueued ${id}")
+                if (!check) api('check-runs','POST',[name:CHECK,head_sha:head,external_id:id,status:'queued',details_url:LINK])
+            }
+            return
+        }
+        def update = [details_url:url, status:'in_progress']
+        if (!run.isBuilding() && run.result != null) {
+            update.status = 'completed'
+            update.conclusion = run.result == Result.SUCCESS ? 'success' :
+                (run.result == Result.ABORTED ? 'cancelled' : 'failure')
+            update.output = [title:"Jenkins #${run.number} · ${run.result}", summary:"Revisão verificada pelo job privado `${JOB}`.\n\n`${id}`"]
+        }
+        if (!check || (check.details_url != LINK && check.details_url != url)) {
+            api('check-runs','POST',[name:CHECK,head_sha:head,external_id:id] + update)
+        } else if (check.status != update.status || check.details_url != url) {
+            api("check-runs/${check.id}",'PATCH',update)
+        }
+    }
+
+    void tick() {
+        def j = Jenkins.get()
+        def job = j.getItem(JOB)
+        if (!job || j.isQuietingDown()) return
+        credential = SystemCredentialsProvider.getInstance().credentials.find { it.id == 'orblivio-checks' }
+        if (!credential) throw new IllegalStateException('Missing CI credential')
+        def tip = api('commits/main')
+        def main = tip.sha
+        def ids = ["orb1:0:${main}:${main}:${main}:${tip.commit.tree.sha}".toString()]
+        if (candidates.size() > 300) candidates.clear()
+        for (int page = 1; ; page++) {
+            def rows = api("pulls?base=main&state=open&sort=updated&direction=desc&per_page=100&page=${page}")
+            for (def p : rows.findAll { eligible(it) }) {
+                def id = revision(p, main)
+                if (id) ids.add(id)
+            }
+            if (rows.size() < 100 || rows.last().updated_at < START) break
+        }
+        for (def run : job.builds.limit(10)) {
+            def id = identity(run)
+            if (!id || ids.contains(id) || !(id ==~ /orb1:[0-9]+(:[a-f0-9]{40}){4}/)) continue
+            if (run.isBuilding()) run.doStop()
+            if (run.startTimeInMillis > System.currentTimeMillis() - 3600000) {
+                def old = latest(id)
+                if (old && old.status != 'completed') api("check-runs/${old.id}",'PATCH',[status:'completed',conclusion:'cancelled'])
+            }
+        }
+        ids.each { reconcile(job,it) }
+    }
+}
+
+def monitor = new OrblivioChecks()
+Timer.get().scheduleWithFixedDelay({
+    def context = ACL.as2(ACL.SYSTEM2)
+    try {
+        monitor.tick()
+    } catch (Exception e) {
+        OrblivioChecks.log.warning("CI reconciliation: ${e.class.simpleName}: ${e.message?.take(160)}")
+    } finally {
+        context.close()
+    }
+} as Runnable, 25, 55, TimeUnit.SECONDS)

@@ -98,6 +98,7 @@ spec:
             - {name: plugins, mountPath: /var/jenkins_home/plugins}
             - {name: temp, mountPath: /tmp}
             - {name: config, mountPath: /opt/jenkins-config, readOnly: true}
+            - {name: config, mountPath: /var/jenkins_home/init.groovy.d/orblivio.groovy, subPath: orblivio.groovy, readOnly: true}
             - {name: creds, mountPath: /run/jenkins-secrets, readOnly: true}
             - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
         - name: edge
@@ -130,4 +131,9 @@ spec:
         - {name: temp, emptyDir: {sizeLimit: 1Gi}}
         - {name: edge-tmp, emptyDir: {sizeLimit: 100Mi}}
         - {name: config, configMap: {name: jenkins-config}}
-        - {name: creds, secret: {secretName: jenkins-github, defaultMode: 0440}}
+        - name: creds
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret: {name: jenkins-github}
+              - secret: {name: jenkins-ci-app}

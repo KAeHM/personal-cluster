@@ -80,3 +80,19 @@ pipelineJob('library-source') {
         }
     }
 }
+
+pipelineJob('orblivio-verify') {
+    description('Validação interna de main e PRs. Para repetir uma execução, copie REVISION do build correspondente.')
+    logRotator { daysToKeep(30); numToKeep(200) }
+    parameters {
+        stringParam('REVISION', '', 'Identidade completa criada pelo controlador')
+    }
+    definition {
+        cps {
+            sandbox()
+            script("""@Library('kaehm-ci') _
+orblivioVerify(params.REVISION)
+""")
+        }
+    }
+}
