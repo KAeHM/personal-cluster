@@ -1,0 +1,68 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: jenkins-backup
+  namespace: ci-system
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  schedule: "17 4 * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels: {app: jenkins-backup}
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: archive
+              image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+              command: [python3, /scripts/backup.py]
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+                readOnlyRootFilesystem: true
+              resources: &small
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {cpu: 300m, memory: 256Mi}
+              volumeMounts:
+                - {name: history, mountPath: /jobs, subPath: jobs, readOnly: true}
+                - {name: config, mountPath: /scripts, readOnly: true}
+                - {name: snapshot, mountPath: /snapshot}
+          containers:
+            - name: upload
+              image: amazon/aws-cli@sha256:1afa1f6e3d188721ec4fb03bea56f7974e621f0e29adccffa0533fcd01f198ce
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  aws s3api put-object --region eu-central-1 --bucket "$S3_BUCKET" \
+                    --key "history/$(date -u +%Y%m%dT%H%M%SZ).tgz" --body /snapshot/history.tgz \
+                    --if-none-match '*' --server-side-encryption AES256 --checksum-algorithm SHA256
+              envFrom:
+                - secretRef: {name: jenkins-backup}
+              env:
+                - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+                - {name: HOME, value: /tmp}
+              securityContext: *restricted
+              resources: *small
+              volumeMounts:
+                - {name: snapshot, mountPath: /snapshot, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: history, persistentVolumeClaim: {claimName: jenkins-home, readOnly: true}}
+            - {name: config, configMap: {name: jenkins-config}}
+            - {name: snapshot, emptyDir: {sizeLimit: 1Gi}}
+            - {name: tmp, emptyDir: {sizeLimit: 32Mi}}

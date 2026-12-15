@@ -1,0 +1,48 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: jenkins
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "40"}
+spec:
+  sourceRepos: ["https://github.com/KAeHM/personal-cluster.git"]
+  destinations:
+    - {namespace: ci-system, server: "https://kubernetes.default.svc"}
+    - {namespace: ci-build, server: "https://kubernetes.default.svc"}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: Service}
+    - {group: "", kind: PersistentVolumeClaim}
+    - {group: "", kind: LimitRange}
+    - {group: "", kind: ResourceQuota}
+    - {group: apps, kind: Deployment}
+    - {group: batch, kind: CronJob}
+    - {group: bitnami.com, kind: SealedSecret}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+    - {group: monitoring.coreos.com, kind: ServiceMonitor}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "41"}
+spec:
+  project: jenkins
+  source:
+    repoURL: https://github.com/KAeHM/personal-cluster.git
+    targetRevision: main
+    path: platform/jenkins
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ci-system
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true, PruneLast=true]

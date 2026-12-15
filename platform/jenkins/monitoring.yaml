@@ -1,0 +1,64 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: jenkins
+  namespace: ci-system
+  labels: {release: monitoring}
+spec:
+  selector:
+    matchLabels: {app: jenkins}
+  endpoints:
+    - port: http
+      path: /prometheus/
+      interval: 30s
+      scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jenkins
+  namespace: ci-system
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: jenkins
+      rules:
+        - alert: JenkinsUnavailable
+          expr: absent(up{namespace="ci-system",service="jenkins"} == 1)
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Jenkins sem coleta de métricas por dez minutos
+        - alert: JenkinsQueueStalled
+          expr: jenkins_queue_size_value{namespace="ci-system"} > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Verificar a fila e a criação de agentes do Jenkins
+        - alert: JenkinsBackupStale
+          expr: (time() - kube_cronjob_status_last_successful_time{namespace="ci-system",cronjob="jenkins-backup"} > 100800) or (time() - kube_cronjob_created{namespace="ci-system",cronjob="jenkins-backup"} > 100800 unless on(namespace,cronjob) kube_cronjob_status_last_successful_time{namespace="ci-system",cronjob="jenkins-backup"})
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Jenkins sem backup concluído há mais de 28 horas
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jenkins-dashboard
+  namespace: ci-system
+  labels: {grafana_dashboard: "1"}
+data:
+  jenkins.json: |
+    {
+      "uid":"jenkins-contabo","title":"Jenkins · CI pessoal","tags":["jenkins","ci"],
+      "schemaVersion":39,"version":1,"refresh":"30s","time":{"from":"now-6h","to":"now"},
+      "panels":[
+        {"id":1,"type":"stat","title":"Controlador ativo","gridPos":{"x":0,"y":0,"w":6,"h":4},"targets":[{"refId":"A","expr":"up{namespace=\"ci-system\",service=\"jenkins\"}","instant":true}]},
+        {"id":2,"type":"stat","title":"Na fila","gridPos":{"x":6,"y":0,"w":6,"h":4},"targets":[{"refId":"A","expr":"jenkins_queue_size_value{namespace=\"ci-system\"}","instant":true}]},
+        {"id":3,"type":"stat","title":"Agentes ativos","gridPos":{"x":12,"y":0,"w":6,"h":4},"targets":[{"refId":"A","expr":"sum(kube_pod_status_phase{namespace=\"ci-build\",phase=\"Running\"}) or vector(0)","instant":true}]},
+        {"id":4,"type":"stat","title":"Último backup agendado","gridPos":{"x":18,"y":0,"w":6,"h":4},"fieldConfig":{"defaults":{"unit":"s","noValue":"Sem ciclo agendado"}},"targets":[{"refId":"A","expr":"time() - kube_cronjob_status_last_successful_time{namespace=\"ci-system\",cronjob=\"jenkins-backup\"}","instant":true}]},
+        {"id":5,"type":"timeseries","title":"CPU por namespace","gridPos":{"x":0,"y":4,"w":12,"h":8},"targets":[{"refId":"A","legendFormat":"{{namespace}}","expr":"sum by(namespace) (rate(container_cpu_usage_seconds_total{namespace=~\"ci-system|ci-build\",container!=\"\",container!=\"POD\"}[5m]))"}]},
+        {"id":6,"type":"timeseries","title":"Memória por namespace","gridPos":{"x":12,"y":4,"w":12,"h":8},"fieldConfig":{"defaults":{"unit":"bytes"}},"targets":[{"refId":"A","legendFormat":"{{namespace}}","expr":"sum by(namespace) (container_memory_working_set_bytes{namespace=~\"ci-system|ci-build\",container!=\"\",container!=\"POD\"})"}]}
+      ]
+    }

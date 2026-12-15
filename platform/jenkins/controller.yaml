@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jenkins-home
+  namespace: ci-system
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jenkins
+  namespace: ci-system
+  labels: {app: jenkins}
+spec:
+  selector: {app: jenkins}
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+    - {name: ingress, port: 8081, targetPort: 8081}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jenkins
+  namespace: ci-system
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: jenkins}}
+  template:
+    metadata:
+      labels: {app: jenkins}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector: {kubernetes.io/hostname: cp-1}
+      serviceAccountName: jenkins
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      enableServiceLinks: false
+      initContainers:
+        - name: verify-plugins
+          image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+          command: [python3, /opt/jenkins-config/install-plugins.py]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /opt/jenkins-config, readOnly: true}
+            - {name: home, mountPath: /cache, subPath: plugin-cache}
+            - {name: plugins, mountPath: /plugins}
+      containers:
+        - name: controller
+          image: jenkins/jenkins:2.580.3-lts-jdk21@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5
+          securityContext: *restricted
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: JAVA_OPTS, value: "-Djenkins.install.runSetupWizard=false -Xms256m -Xmx1152m -XX:ActiveProcessorCount=2 -Djava.awt.headless=true"}
+            - {name: CASC_JENKINS_CONFIG, value: /opt/jenkins-config/controller.yml}
+            - {name: SECRETS, value: /run/jenkins-secrets}
+            - {name: JENKINS_OPTS, value: "--httpPort=8080"}
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "1", memory: 2Gi}
+          startupProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            - {name: home, mountPath: /var/jenkins_home}
+            - {name: plugins, mountPath: /var/jenkins_home/plugins}
+            - {name: temp, mountPath: /tmp}
+            - {name: config, mountPath: /opt/jenkins-config, readOnly: true}
+            - {name: creds, mountPath: /run/jenkins-secrets, readOnly: true}
+            - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+        - name: edge
+          image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+          command: [nginx, -c, /opt/jenkins-config/nginx.conf, -g, "daemon off;"]
+          ports: [{name: ingress, containerPort: 8081}]
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          readinessProbe:
+            tcpSocket: {port: ingress}
+          volumeMounts:
+            - {name: edge-tmp, mountPath: /tmp}
+            - {name: config, mountPath: /opt/jenkins-config, readOnly: true}
+      volumes:
+        - name: api
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: {fieldPath: metadata.namespace}
+        - {name: home, persistentVolumeClaim: {claimName: jenkins-home}}
+        - {name: plugins, emptyDir: {sizeLimit: 1Gi}}
+        - {name: temp, emptyDir: {sizeLimit: 1Gi}}
+        - {name: edge-tmp, emptyDir: {sizeLimit: 100Mi}}
+        - {name: config, configMap: {name: jenkins-config}}
+        - {name: creds, secret: {secretName: jenkins-local, defaultMode: 0440}}

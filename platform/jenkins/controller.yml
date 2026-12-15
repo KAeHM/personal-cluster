@@ -1,0 +1,42 @@
+jenkins:
+  systemMessage: "CI pessoal · Somente jobs internos autorizados"
+  numExecutors: 0
+  mode: EXCLUSIVE
+  disableRememberMe: true
+  slaveAgentPort: -1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "KAeHM"
+          password: "${LOCAL_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - user:
+            name: "KAeHM"
+            permissions:
+              - "Overall/Administer"
+  clouds:
+    - kubernetes:
+        name: "kubernetes"
+        serverUrl: "https://kubernetes.default.svc"
+        namespace: "ci-build"
+        jenkinsUrl: "http://jenkins.ci-system.svc.cluster.local:8080/"
+        webSocket: true
+        containerCapStr: "1"
+        connectTimeout: 15
+        readTimeout: 45
+        maxRequestsPerHostStr: "16"
+        podLabels:
+          - key: "ci.kaehm.dev/agent"
+            value: "jenkins"
+unclassified:
+  location:
+    url: "https://jenkins.kaehm.dev/"
+  prometheusConfiguration:
+    useAuthenticatedEndpoint: false
+  globalDefaultFlowDurabilityLevel:
+    durabilityHint: MAX_SURVIVABILITY
+jobs:
+  - file: /opt/jenkins-config/jobs.groovy
