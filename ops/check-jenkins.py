@@ -49,6 +49,8 @@ check("github-checks" not in plugins, "Read-only GitHub App cannot publish check
 
 quota = resource("ResourceQuota", "agent-cap")["spec"]["hard"]
 check(quota["pods"] == "1" and quota["persistentvolumeclaims"] == "0", "Agent quota")
+check(quota["limits.cpu"] == "3" and quota["limits.memory"] == "4Gi" and
+      quota["limits.ephemeral-storage"] == "15Gi", "Agent limits")
 priority = resource("PriorityClass", "jenkins-disposable")
 check(priority["preemptionPolicy"] == "Never" and priority["value"] < 0, "Agent priority")
 cloud, = config["clouds"]
@@ -66,6 +68,11 @@ for template in cloud["templates"]:
     check(pod["nodeSelector"]["kubernetes.io/hostname"] == "worker-1", key)
     check(not any("hostPath" in v for v in pod.get("volumes", [])), key)
     check({c["name"] for c in pod["containers"]} >= {"jnlp", "tools"}, key)
+    if key == "node":
+        requests = {c["name"]: c["resources"]["requests"]["cpu"] for c in pod["containers"]}
+        limits = {c["name"]: c["resources"]["limits"]["cpu"] for c in pod["containers"]}
+        check(requests == {"jnlp": "100m", "tools": "900m"}, "Node CPU requests")
+        check(limits == {"jnlp": "500m", "tools": "2500m"}, "Node CPU limits")
     for container in pod["containers"]:
         security = container["securityContext"]
         check(security["runAsUser"] != 0 and security["allowPrivilegeEscalation"] is False, key)

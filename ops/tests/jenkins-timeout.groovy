@@ -24,3 +24,20 @@ action[InterruptedBuildAction] = [causes:[new Object()]]
 assert !OrblivioChecks.expiredOnPreviousPin(aborted,pin)
 assert !OrblivioChecks.expiredOnPreviousPin(null,pin)
 OrblivioChecks.log.info('KAeHM passed nine timeout checks')
+
+def finished = [number:7,result:Result.FAILURE,isBuilding:{false}]
+def check = [id:123456789012L, status:'completed', conclusion:'failure', details_url:OrblivioChecks.LINK+'7/']
+def request = check.id.toString()
+assert OrblivioChecks.operatorRetry(check,finished,request)
+assert OrblivioChecks.operatorRetry(check+[conclusion:'cancelled'],finished+[result:Result.ABORTED],request)
+for (def bad in ['', '7', '123456789013', '1/2', 'jenkins:123456789012', ' 123456789012', null]) {
+    assert !OrblivioChecks.operatorRetry(check,finished,bad)
+}
+for (def changed in [[status:'queued'],[details_url:OrblivioChecks.LINK+'6/'],[conclusion:'success'],[id:123456789013L]]) {
+    assert !OrblivioChecks.operatorRetry(check+changed,finished,request)
+}
+assert !OrblivioChecks.operatorRetry(null,finished,request)
+assert !OrblivioChecks.operatorRetry(check,null,request)
+assert !OrblivioChecks.operatorRetry(check,finished+[isBuilding:{true}],request)
+assert !OrblivioChecks.operatorRetry(check,finished+[result:Result.SUCCESS],request)
+OrblivioChecks.log.info('KAeHM passed manual retry checks')

@@ -54,7 +54,7 @@ metadata: {name: agent-cap, namespace: ci-build}
 spec:
   hard:
     pods: "1"
-    limits.cpu: "2"
+    limits.cpu: "3"
     limits.memory: 4Gi
     limits.ephemeral-storage: 15Gi
     persistentvolumeclaims: "0"
