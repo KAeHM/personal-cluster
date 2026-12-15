@@ -94,7 +94,7 @@ jenkins:
                       memory: 1792Mi
                       ephemeral-storage: 1Gi
                     limits:
-                      cpu: 1500m
+                      cpu: 2500m
                       memory: 3584Mi
                       ephemeral-storage: 14Gi
                   command:

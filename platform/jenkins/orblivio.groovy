@@ -91,12 +91,22 @@ class OrblivioChecks {
         previous ==~ /[a-f0-9]{40}/ && previous != pin
     }
 
-    void reconcile(job, String id, String pin) {
+    // The operator can only name the latest unsuccessful check for a current
+    // candidate. A new check gets another ID and consumes the request.
+    static boolean operatorRetry(check, run, String request) {
+        if (!(request ==~ /[1-9][0-9]{0,18}/) || !run || run.isBuilding()) return false
+        check?.status == 'completed' && check.id?.toString() == request &&
+            check.details_url == LINK + run.number + '/' &&
+            ((run.result == Result.FAILURE && check.conclusion == 'failure') ||
+             (run.result == Result.ABORTED && check.conclusion == 'cancelled'))
+    }
+
+    void reconcile(job, String id, String pin, String request) {
         def check = latest(id)
         def run = job.builds.limit(100).find { identity(it) == id }
         def url = run ? LINK + run.number + '/' : null
-        boolean retry = check?.status == 'completed' && check.conclusion == 'cancelled' &&
-            check.details_url == url && expiredOnPreviousPin(run, pin)
+        boolean retry = operatorRetry(check, run, request) || (check?.status == 'completed' && check.conclusion == 'cancelled' &&
+            check.details_url == url && expiredOnPreviousPin(run, pin))
         if (!retry && check?.status == 'completed' && (!run || check.details_url == url ||
             (check.details_url?.startsWith(LINK) && check.details_url.tokenize('/').last().toInteger() > run.number))) return
         def head = id.split(':')[3]
@@ -156,7 +166,9 @@ class OrblivioChecks {
         if (expiredOnPreviousPin(source?.lastBuild, pin) && !job.isBuilding() && !job.inQueue) {
             if (source.inQueue || source.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','CI library upgrade')))) return
         }
-        ids.each { reconcile(job,it,pin) }
+        def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/retry-orblivio')
+        String request = file.isFile() ? file.text.trim() : ''
+        ids.each { reconcile(job,it,pin,request) }
     }
 }
 
