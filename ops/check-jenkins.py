@@ -81,6 +81,6 @@ hook, = resource("Ingress", "jenkins-hook")["spec"]["rules"][0]["http"]["paths"]
 check(hook["path"] == "/github-webhook/" and hook["pathType"] == "Exact" and
       hook["backend"]["service"]["port"]["name"] == "hook", "Unexpected public route")
 check("github" in config["securityRealm"] and "local" not in config["securityRealm"], "GitHub sign-in")
-check(library["retriever"]["modernSCM"]["scm"]["git"]["credentialsId"] == "kaehm-library", "App authentication")
+check(library["retriever"]["modernSCM"]["scm"]["gitSource"]["credentialsId"] == "kaehm-library", "App authentication")
 json.loads(resource("ConfigMap", "jenkins-dashboard")["data"]["jenkins.json"])
 print(f"Verified {len(docs)} resources, {len(plugins)} plugin pins and {len(profiles)} agent profiles.")

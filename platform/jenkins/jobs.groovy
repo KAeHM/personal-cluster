@@ -57,7 +57,13 @@ verifyPlatform('python')
 pipelineJob('library-source') {
     description('Verifica a branch principal da biblioteca privada em pushes autorizados.')
     logRotator { daysToKeep(14); numToKeep(15) }
-    triggers { githubPush() }
+    properties {
+        pipelineTriggers {
+            triggers {
+                githubPush()
+            }
+        }
+    }
     definition {
         cpsScm {
             scm {
