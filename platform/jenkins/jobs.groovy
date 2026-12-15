@@ -1,11 +1,42 @@
 pipelineJob('platform-smoke') {
-    description('Verifica a infraestrutura sem obter credenciais nem publicar artefatos.')
-    disabled(false)
-    logRotator { daysToKeep(14); numToKeep(20) }
+    description('Verifica um agente efêmero sem publicar artefatos nem alterar aplicações.')
+    logRotator { daysToKeep(14); numToKeep(30) }
+    parameters {
+        choiceParam('PROFILE', ['node-postgres','node','node-pg16','python','kubernetes','playwright','android'], 'Perfil temporário')
+    }
     definition {
         cps {
-            script('''echo 'Jenkins pronto' ''')
             sandbox()
+            script('''
+def probes = [
+  'node': 'node -v && npm -v',
+  'node-postgres': 'node -v',
+  'node-pg16': 'node -v',
+  'python': 'python3 --version',
+  'kubernetes': 'kubectl version --client && kustomize version',
+  'playwright': 'node -v && ls /ms-playwright',
+  'android': 'java -version && test -d "$ANDROID_HOME"'
+]
+def profile = params.PROFILE
+if (!probes.containsKey(profile)) error('Perfil inválido')
+timeout(time: 20, unit: 'MINUTES') {
+  node(profile) {
+    stage('Agente descartável') {
+      container('tools') {
+        sh 'set -eu; mkdir -p "$HOME"; test "$(id -u)" != 0; test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token; test ! -S /var/run/docker.sock; touch .test; rm .test'
+        sh probes[profile]
+      }
+    }
+    if (profile in ['node-postgres','node-pg16']) {
+      stage('PostgreSQL efêmero') {
+        container('postgres') {
+          sh 'psql -h 127.0.0.1 -U ci -d ci -v ON_ERROR_STOP=1 -c "select current_database(), version()"'
+        }
+      }
+    }
+  }
+}
+''')
         }
     }
 }
