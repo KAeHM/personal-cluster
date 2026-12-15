@@ -23,14 +23,14 @@ timeout(time: 20, unit: 'MINUTES') {
   node(profile) {
     stage('Agente descartável') {
       container('tools') {
-        sh 'set -eu; mkdir -p "$HOME"; test "$(id -u)" != 0; test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token; test ! -S /var/run/docker.sock; touch .test; rm .test'
-        sh probes[profile]
+        sh encoding: 'UTF-8', script: 'set -eu; mkdir -p "$HOME"; test "$(id -u)" != 0; test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token; test ! -S /var/run/docker.sock; touch .test; rm .test'
+        sh encoding: 'UTF-8', script: probes[profile]
       }
     }
     if (profile in ['node-postgres','node-pg16']) {
       stage('PostgreSQL efêmero') {
         container('postgres') {
-          sh 'psql -h 127.0.0.1 -U ci -d ci -v ON_ERROR_STOP=1 -c "select current_database(), version()"'
+          sh encoding: 'UTF-8', script: 'psql -h 127.0.0.1 -U ci -d ci -v ON_ERROR_STOP=1 -c "select current_database(), version()"'
         }
       }
     }

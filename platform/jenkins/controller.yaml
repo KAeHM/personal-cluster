@@ -70,7 +70,7 @@ spec:
           securityContext: *restricted
           ports: [{name: http, containerPort: 8080}]
           env:
-            - {name: JAVA_OPTS, value: "-Djenkins.install.runSetupWizard=false -Xms256m -Xmx1152m -XX:ActiveProcessorCount=2 -Djava.awt.headless=true"}
+            - {name: JAVA_OPTS, value: "-Djenkins.install.runSetupWizard=false -Xms256m -Xmx1152m -XX:ActiveProcessorCount=2 -Djava.awt.headless=true -Dorg.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep.REMOTE_TIMEOUT=90"}
             - {name: CASC_JENKINS_CONFIG, value: /opt/jenkins-config/controller.yml}
             - {name: SECRETS, value: /run/jenkins-secrets}
             - {name: JENKINS_OPTS, value: "--httpPort=8080"}
@@ -121,8 +121,8 @@ spec:
               - {key: HEAD, path: kaehm-ci.git/HEAD}
               - {key: refs, path: kaehm-ci.git/info/refs}
               - {key: packs, path: kaehm-ci.git/objects/info/packs}
-              - {key: pack, path: kaehm-ci.git/objects/pack/pack-6df014dbd437bcc67cf9a754fdcb2dffcf64a448.pack}
-              - {key: idx, path: kaehm-ci.git/objects/pack/pack-6df014dbd437bcc67cf9a754fdcb2dffcf64a448.idx}
+              - {key: pack, path: kaehm-ci.git/objects/pack/pack-c21d4c54fa335674adae238bf0d2c08ac04861a6.pack}
+              - {key: idx, path: kaehm-ci.git/objects/pack/pack-c21d4c54fa335674adae238bf0d2c08ac04861a6.idx}
         - name: api
           projected:
             sources:
