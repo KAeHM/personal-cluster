@@ -53,3 +53,24 @@ verifyPlatform('python')
         }
     }
 }
+
+pipelineJob('library-source') {
+    description('Verifica a branch principal da biblioteca privada em pushes autorizados.')
+    logRotator { daysToKeep(14); numToKeep(15) }
+    triggers { githubPush() }
+    definition {
+        cpsScm {
+            scm {
+                git {
+                    remote {
+                        url('https://github.com/KAeHM/jenkins-shared-library.git')
+                        credentials('kaehm-library')
+                    }
+                    branch('*/main')
+                }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(false)
+        }
+    }
+}

@@ -5,11 +5,12 @@ jenkins:
   disableRememberMe: true
   slaveAgentPort: -1
   securityRealm:
-    local:
-      allowsSignup: false
-      users:
-        - id: "KAeHM"
-          password: "${LOCAL_ADMIN_PASSWORD}"
+    github:
+      githubWebUri: "https://github.com"
+      githubApiUri: "https://api.github.com"
+      clientID: "${GH_CLIENT_ID}"
+      clientSecret: "${GH_CLIENT_SECRET}"
+      oauthScopes: "read:user"
   authorizationStrategy:
     globalMatrix:
       entries:
@@ -647,7 +648,25 @@ jenkins:
                     value: /tmp/ci-home
                   - name: CI
                     value: 'true'
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - gitHubApp:
+              id: kaehm-library
+              appID: "${GH_APP_ID}"
+              owner: KAeHM
+              privateKey: "${GH_APP_KEY}"
+              description: Read only · Jenkins shared library
+          - string:
+              scope: SYSTEM
+              id: webhook-hmac
+              secret: "${GH_HOOK_SECRET}"
 unclassified:
+  gitHubPluginConfig:
+    hookSecretConfigs:
+      - credentialsId: webhook-hmac
+        signatureAlgorithm: SHA256
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
@@ -659,7 +678,8 @@ unclassified:
             scm:
               git:
                 id: kaehm-ci-library
-                remote: "http://127.0.0.1:8090/kaehm-ci.git"
+                remote: "https://github.com/KAeHM/jenkins-shared-library.git"
+                credentialsId: kaehm-library
   location:
     url: "https://jenkins.kaehm.dev/"
   prometheusConfiguration:

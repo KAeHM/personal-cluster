@@ -6,7 +6,9 @@ O controlador executa uma réplica em `cp-1`, com volume local de 10 GiB e zero 
 
 Conecte o dispositivo administrativo à VPN privada de QA. [Jenkins](https://jenkins.kaehm.dev/) deve resolver para `10.203.8.10` pelo DNS `10.203.8.53`. A entrada `qaprivate` permite somente a origem do dispositivo administrativo. O certificado vale também nas duas bordas públicas, que devolvem 404 para a interface. O painel [Jenkins · CI pessoal](https://grafana.kaehm.dev/d/jenkins-contabo) mostra a fila, o estado do controlador, os agentes e o último backup agendado.
 
-O login inicial é local, com cadastro fechado e uma única conta administrativa. A senha está no Secret `jenkins-local`, campo `LOCAL_ADMIN_PASSWORD`, no namespace `ci-system`. Reservar a leitura ao administrador do cluster. A troca para OAuth e o webhook público requerem uma instalação verificada do GitHub App privado. Até lá, o acionamento é manual.
+O login usa o GitHub App privado via OAuth. A matriz de permissões concede administração apenas a `KAeHM`. O callback `/securityRealm/finishLogin` exige o mesmo acesso privado. Somente `POST /github-webhook/` é exposto na borda pública, em um listener separado. O plugin do Jenkins valida o HMAC SHA-256. A integração não precisa escrever nos repositórios.
+
+Os valores do App são montados a partir de `ci-system/jenkins-github`. Para rotacionar, use uma chave privada PKCS#8 e o certificado público do Sealed Secrets. Substitua os valores selados e reinicie o controlador quando não houver execuções. Valide o login e o checkout antes de revogar uma chave antiga. Em caso de perda de acesso, restaure temporariamente a configuração inicial de `fada793` via GitOps, mantendo o PVC, o DNS privado e o acesso restrito. Ela usa o login local de emergência no Secret `jenkins-local`. Retorne à autenticação GitHub após corrigir o App.
 
 Ao reconstruir o gateway do cp-1, inclua as duas linhas abaixo em `/etc/wireguard/qa-dns.conf`, preservando as entradas existentes. Valide com `dnsmasq --test --conf-file=/etc/wireguard/qa-dns.conf` antes de reiniciar `qa-vpn-dns.service`. Confira a resolução de QA e Jenkins.
 
@@ -46,19 +48,11 @@ Autorize apenas código interno revisado. Um Jenkinsfile controla etapas e pode 
 
 ## Biblioteca privada
 
-A biblioteca `kaehm-ci` roda em sandbox. A versão é um SHA completo, sem substituição por Jenkinsfile. Durante o bootstrap, o Git lê um espelho somente para leitura em `127.0.0.1:8090`, dentro do pod. O conteúdo do repositório privado fica em um SealedSecret. Não existe Service para essa porta.
+A biblioteca [kaehm-ci](https://github.com/KAeHM/jenkins-shared-library) roda em sandbox. A versão é um SHA completo, sem substituição por Jenkinsfile. O GitHub App tem leitura de código, metadados e PRs somente na biblioteca selecionada. Não conceda acesso de escrita ou acesso a todos os repositórios.
 
-Para atualizar, revise o histórico da branch principal da biblioteca. O empacotamento inclui o histórico alcançável pela revisão. Em Linux com Python 3, Git, kubeseal e o certificado público do cluster, execute na raiz da plataforma usando os caminhos do operador.
+O job [library-source](https://jenkins.kaehm.dev/job/library-source/) lê o Jenkinsfile da branch `main` com um token temporário do App. Execute-o uma vez após um bootstrap para registrar o SCM no Jenkins. O gatilho `githubPush` consulta a revisão ao receber o webhook e dispara o job se a branch mudou. O Jenkinsfile usa a versão fixada da biblioteca. Um push por si só não promove uma versão nova.
 
-```sh
-git -C "$BIBLIOTECA" fetch origin main
-git -C "$BIBLIOTECA" merge --ff-only origin/main
-python3 ops/jenkins-library.py "$BIBLIOTECA" "$SHA_REVISADO" --cert "$CERTIFICADO"
-kubectl kustomize platform/jenkins > /dev/null
-git diff --stat
-```
-
-Entregue o SealedSecret, a referência do pacote e o SHA em uma única alteração. Após a reconciliação, verifique `library-smoke` e o SHA exibido no console. O job manual da plataforma funciona mesmo se a biblioteca precisar ser revertida.
+Para atualizar, revise a alteração da biblioteca e use o SHA completo em `globalUntrustedLibraries` em `controller.yml`. Execute `python3 ops/check-jenkins.py` na raiz da plataforma e entregue a alteração via GitOps. Após a reconciliação, confira `library-smoke` e o SHA exibido no console. A integração das aplicações exige autorização separada para cada repositório.
 
 ## Backup e recuperação
 
