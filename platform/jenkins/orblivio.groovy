@@ -148,6 +148,7 @@ class OrblivioChecks {
         if (!imageJob) return
         def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/image-orblivio')
         String request = file.isFile() ? file.text.trim() : ''
+        if (request) log.info('Orblivio image request received')
         def parts = request.split('-', -1)
         String retry = parts.length == 2 ? parts[1] : ''
         if (parts.length > 1) request = (parts.length == 2 && retry ==~ /[1-9][0-9]{0,18}/) ? parts[0] : ''
@@ -183,13 +184,28 @@ class OrblivioChecks {
                 if (!retry || saved.id.toString() != retry || !(saved.conclusion in ['failure','cancelled'])) return
             } else if (retry) return
         } else if (retry) return
-        if (!request || busy || verify.inQueue || verify.isBuilding() || !requestedImage(request, latest(mainId))) return
+        if (!request) return
+        if (busy || verify.inQueue || verify.isBuilding()) {
+            log.info('Orblivio image waiting for a free executor')
+            return
+        }
+        def check = latest(mainId)
+        if (!requestedImage(request, check)) {
+            log.warning("Orblivio image rejected. Current CI ${check?.id}, state ${check?.status}/${check?.conclusion}, matches request ${check?.id?.toString() == request}, link ${check?.details_url ==~ /https:\/\/jenkins\.kaehm\.dev\/job\/orblivio-verify\/[1-9][0-9]*\//}")
+            return
+        }
         String id = "image1:${main}:${tree}:${request}"
         def params = new ParametersAction(new StringParameterValue('REVISION', id))
-        imageJob.scheduleBuild2(0,new CauseAction(new Cause.RemoteCause('127.0.0.1','Verified main image')),params)
+        def scheduled = imageJob.scheduleBuild2(0,new CauseAction(new Cause.RemoteCause('127.0.0.1','Verified main image')),params)
+        log.info("Orblivio image ${id} scheduled: ${scheduled != null}")
     }
 
+    long heartbeat = 0
     void tick() {
+        if (System.currentTimeMillis() - heartbeat > 300000L) {
+            heartbeat = System.currentTimeMillis()
+            log.info('Orblivio CI reconciliation active')
+        }
         def j = Jenkins.get()
         def job = j.getItem(JOB)
         if (!job || j.isQuietingDown()) return
@@ -234,6 +250,8 @@ Timer.get().scheduleWithFixedDelay({
     def context = ACL.as2(ACL.SYSTEM2)
     try {
         monitor.tick()
+    } catch (LinkageError e) {
+        OrblivioChecks.log.severe("CI reconciliation linkage: ${e.class.simpleName}")
     } catch (Exception e) {
         OrblivioChecks.log.warning("CI reconciliation: ${e.class.simpleName}: ${e.message?.take(160)}")
     } finally {
