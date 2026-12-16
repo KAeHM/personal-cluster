@@ -1,0 +1,41 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: orblivio-voice-session
+  namespace: monitoring
+spec:
+  forwardAuth:
+    address: http://grafana.monitoring.svc.cluster.local/api/user
+    authRequestHeaders:
+      - Cookie
+      - Authorization
+    addAuthCookiesToResponse:
+      - grafana_session
+      - grafana_session_expiry
+---
+# Grafana serves plugin assets under /public. Protect only this private panel.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orblivio-voice-panel
+  namespace: monitoring
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: monitoring-orblivio-voice-session@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [grafana.kaehm.dev]
+      secretName: grafana-kaehm-dev-tls
+  rules:
+    - host: grafana.kaehm.dev
+      http:
+        paths:
+          - path: /public/plugins/orblivio-voice-panel
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 80
