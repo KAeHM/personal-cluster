@@ -126,6 +126,9 @@ spec:
                   items:
                     - path: namespace
                       fieldRef: {fieldPath: metadata.namespace}
+                    - path: image-orblivio
+                      fieldRef:
+                        fieldPath: "metadata.annotations['ci.kaehm.dev/image-orblivio']"
                     - path: retry-orblivio
                       fieldRef:
                         fieldPath: "metadata.annotations['ci.kaehm.dev/retry-orblivio']"

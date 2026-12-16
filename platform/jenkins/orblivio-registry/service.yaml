@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: orblivio-ecr-refresh, namespace: ci-system}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: orblivio-ecr-refresh, namespace: ci-system}
+spec:
+  schedule: "13 */6 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 360
+      template:
+        metadata:
+          labels: {app: orblivio-ecr-refresh}
+        spec:
+          serviceAccountName: orblivio-ecr-refresh
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: read
+              image: &aws amazon/aws-cli@sha256:1afa1f6e3d188721ec4fb03bea56f7974e621f0e29adccffa0533fcd01f198ce
+              command: &cmd ["/bin/sh", "-ec"]
+              args:
+                - umask 077; aws ecr get-authorization-token --region eu-central-1 --query 'authorizationData[0].authorizationToken' --output text > /tokens/read
+              envFrom: [{secretRef: {name: ecr-orblivio-read}}]
+              env: &env
+                - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+                - {name: HOME, value: /tmp}
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+                readOnlyRootFilesystem: true
+              resources: &small
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {cpu: 300m, memory: 256Mi}
+              volumeMounts: &mounts
+                - {name: tokens, mountPath: /tokens}
+                - {name: tmp, mountPath: /tmp}
+            - name: publish
+              image: *aws
+              command: *cmd
+              args:
+                - umask 077; aws ecr get-authorization-token --region eu-central-1 --query 'authorizationData[0].authorizationToken' --output text > /tokens/publish
+              envFrom: [{secretRef: {name: ecr-orblivio-publish}}]
+              env: *env
+              securityContext: *restricted
+              resources: *small
+              volumeMounts: *mounts
+          containers:
+            - name: refresh
+              image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+              command: [python3, "-I", "-B", /scripts/refresh.py]
+              securityContext: *restricted
+              resources: *small
+              volumeMounts:
+                - {name: tokens, mountPath: /tokens, readOnly: true}
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: api, mountPath: /apiserver, readOnly: true}
+          volumes:
+            - {name: scripts, configMap: {name: orblivio-ecr-refresh}}
+            - {name: tokens, emptyDir: {medium: Memory, sizeLimit: 2Mi}}
+            - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 8Mi}}
+            - name: api
+              projected:
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 900}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orblivio-registry-api, namespace: ci-system}
+spec:
+  podSelector: {matchLabels: {app: orblivio-ecr-refresh}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.70.0.11/32}
+        - ipBlock: {cidr: 10.70.0.12/32}
+        - ipBlock: {cidr: 10.70.0.13/32}
+        - ipBlock: {cidr: 10.43.0.1/32}
+      ports: [{port: 6443}, {port: 443}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: orblivio-ecr, namespace: ci-system, labels: {release: monitoring}}
+spec:
+  groups:
+    - name: orblivio-registry
+      rules:
+        - alert: OrblivioECRTokenRefreshOverdue
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="ci-system",cronjob="orblivio-ecr-refresh"} > 28800 or ((time() - kube_cronjob_created{namespace="ci-system",cronjob="orblivio-ecr-refresh"} > 28800) unless on(namespace,cronjob) kube_cronjob_status_last_successful_time{namespace="ci-system",cronjob="orblivio-ecr-refresh"})
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Renovação do ECR do Orblivio atrasada. Confira o job de atualização dos tokens.

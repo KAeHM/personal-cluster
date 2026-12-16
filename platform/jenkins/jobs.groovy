@@ -96,3 +96,19 @@ orblivioVerify(params.REVISION)
         }
     }
 }
+
+pipelineJob('orblivio-image') {
+    description('Imagem privada de uma main verificada. Não publica releases nem altera os ambientes.')
+    logRotator { daysToKeep(30); numToKeep(100) }
+    parameters {
+        stringParam('REVISION', '', 'Revisão e Check de origem')
+    }
+    definition {
+        cps {
+            sandbox()
+            script("""@Library('kaehm-ci') _
+orblivioImage(params.REVISION)
+""")
+        }
+    }
+}

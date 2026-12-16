@@ -89,4 +89,21 @@ Uma atualização do controlador pode retomar uma execução com o prazo da bibl
 
 Para solicitar uma repetição pelo cluster, consulte o resultado em `ci_status` no MCP do Nexo. Confirme a causa e o SHA antes da nova tentativa. Um operador do cluster pode anotar o pod do controlador no namespace `ci-system` com `ci.kaehm.dev/retry-orblivio` contendo somente o ID numérico do Check. O controlador lê a anotação pelo Downward API e aceita somente o último Check falho ou cancelado do próprio App, na revisão atual e com o build já encerrado. A anotação não permite escolher um comando, uma branch ou um resultado. A nova tentativa cria um Check com outro ID. Remova a anotação depois de confirmar a nova execução.
 
-Para repetir pela VPN, abra o job pelo link do Check na VPN, copie REVISION do build e use Build with Parameters. A consulta só publica resultados para candidatos atuais. Se um Check ficar pendente, examine os logs do controlador por "CI reconciliation", os parâmetros, o acesso do App e a saúde da fila. O Jenkins não publica imagens ou releases desse produto. Para interromper o piloto, restaure primeiro o provedor anterior nos consumidores, depois reverta o GitOps e desabilite o job no controlador. O Job DSL pode preservar jobs no disco após remover sua declaração.
+Para repetir pela VPN, abra o job pelo link do Check na VPN, copie REVISION do build e use Build with Parameters. A consulta só publica resultados para candidatos atuais. Se um Check ficar pendente, examine os logs do controlador por "CI reconciliation", os parâmetros, o acesso do App e a saúde da fila. O job de verificação não publica imagens ou releases. Para interromper o piloto, restaure primeiro o provedor anterior nos consumidores, depois reverta o GitOps e desabilite o job no controlador. O Job DSL pode preservar jobs no disco após remover sua declaração.
+
+## Candidato web/API do Orblivio
+
+O job `orblivio-image` é sob demanda. Confirme em `ci_status` do Nexo o último Check bem-sucedido da main e use a parte numérica do ID. Confira a árvore e a execução antes de anotar o pod. Remova a anotação quando o job entrar na fila. Aguarde até dois ciclos de consulta e a atualização do volume projetado.
+
+```sh
+kubectl --context personal-contabo -n ci-system annotate pod -l app=jenkins ci.kaehm.dev/image-orblivio="$CHECK"
+kubectl --context personal-contabo -n ci-system annotate pod -l app=jenkins ci.kaehm.dev/image-orblivio-
+```
+
+Uma tentativa falha ou cancelada aceita `CHECK-ULTIMO_CHECK_DA_IMAGEM` na mesma anotação. A solicitação é ignorada se o Check de origem foi superado ou a imagem já foi publicada. O agente Node confere commit, árvore e Dockerfile contra o contrato da biblioteca e monta a camada. O publicador recebe somente o arquivo e um token ECR, em um agente limpo. O executor não extrai nem executa a aplicação. O Check `Jenkins / Orblivio image` registra o digest validado no ECR. A promoção usa o digest após aceite manual no Nexo. O Jenkins não possui credencial de deploy ou de escrita no Git.
+
+### Instalação e recuperação
+
+1. Crie a stack `contabo-orblivio-ecr` em eu-central-1 com `aws/orblivio/ecr.yaml` e CAPABILITY_NAMED_IAM. Aplique a infraestrutura de acesso pelo Argo. Na primeira instalação execute `python3 ops/bootstrap-orblivio-ecr.py` no contexto personal-contabo com SSO e kubeseal. Versione apenas os dois SealedSecrets. Em restauração, confira o controlador de selagem e as chaves IAM antes de reutilizá-los.
+2. O CronJob `ci-system/orblivio-ecr-refresh` renova a cada 6 h os [tokens regionais do ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html), válidos por 12 h. Para testar, crie um Job a partir do CronJob e confira a anotação `ci.kaehm.dev/refreshed-at` dos três destinos. A conta de serviço só pode atualizar os Secrets nomeados. QA e produção recebem leitura em `orblivio-ecr`. Apenas o contêiner de ferramentas do publicador monta `ci-build/orblivio-publisher`. Para girar cada chave IAM crie a segunda chave, sele-a no mesmo nome e namespace, reconcilie, teste o Job e os acessos, depois desative e remova a antiga.
+3. Mantenha a base imutável correspondente a `resources/orblivio/runtime.json` da biblioteca no mesmo repositório ECR. Ao atualizar Node ou FFmpeg, publique uma nova versão da base, confira o digest, atualize o contrato da biblioteca e fixe o novo commit no controlador. Imagens com tag são preservadas. Confira os achados da varredura, a retenção e o custo de armazenamento antes de cada lote.

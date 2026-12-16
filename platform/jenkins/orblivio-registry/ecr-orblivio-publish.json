@@ -1,0 +1,21 @@
+{
+  "kind": "SealedSecret",
+  "apiVersion": "bitnami.com/v1alpha1",
+  "metadata": {
+    "name": "ecr-orblivio-publish",
+    "namespace": "ci-system"
+  },
+  "spec": {
+    "template": {
+      "metadata": {
+        "name": "ecr-orblivio-publish",
+        "namespace": "ci-system"
+      },
+      "type": "Opaque"
+    },
+    "encryptedData": {
+      "AWS_ACCESS_KEY_ID": "AgBxaGOasj935WdoXZmzb2e9qu6fOcqvobOalLgz5ftuk+6zSvdA/4vEuVvTPDinGwah0B7EWVbbbulwYwXjVhA4E9QWuVzs6hdkUihXOD+FO7PYqB3HaVu1km0rBj/flhyNCFVVddeoEf7UnUvOznle4GhSxgjWr5pOLcSqUPBwWiS5OuOBpONSWkjgi8dkr/jzoO6lyYtv07HAsI4+w9bxEduwcrlq2uVuu7tk49hHtOfUtaoyxsfU42rvNyNPw4w53A+BMxXKMpPl1XqTnV2LnovCr6EYO6o7qdWo5kTc2JagwOSxxevcWgwygTxavoSFIpJGR6Tmzv89Fl/nAmRqhtR67dkuYo8xh7QMi70trVA4E8itdSK0RfqEUZVyfLIH2Hsf9CB5WaJNxIFs6GKtuAHZdCK2RUoEvGHAyrlf3YM9ftyn/a14O+fuaZjTT/ZG0xpf7GxSr+UXqjIFkPNLdb5UJYeJaoOoVjg9sGgIpOAFAYQATxZU7oo88tNux/IzK6pGjnDguh2GXlnU4TLcg48fpVCwLkexktQZknYcZohXnWsHhOMQKibX+fLzMvEcOcJnRpGjGtJu27EK4n2BOFQ1RXiZpxfwtjdLnlVzoGc47NcGoqicE4cwOdqgsS7sVDxFurupJiTGSuQetiBk2OvfehMaBxTvV2n8HdqRqYV3vuU4sg21Ao1bl7LrgJkWJRHVw2FqjDW1kEBNgV4YMHJGfQ==",
+      "AWS_SECRET_ACCESS_KEY": "AgBu7yDvREPpQJVuiBGTbzEkBvwt3jdfsJCQdYj3jaOEDClFGLh92s8XoYnmNDcXgU1WumzAiuJpOm61Sz/xVj3kc5W+5bplK4acE+PbNiNNsIYhUFkLCWGtT7Qd5jov1UAy7zmzLk2CEK6y9gJaATYvOp8ScNDSlKJjgSkcgTCfGIjhpMMQIrabnkBN/EgJ74yGgBjQO2p9bAsbbMsxK8gQaaEhQ55JYwemwIioKeUU5TmQw8BleTtlI/1uvvMemQpHmgyNPsr+/kjnsrbXMtU5wKlpb+ooTi0mo8Yoh0/EN5ZpAIzSVYhiBKK4Qpd5JkT8FcTjqsxjKjWxoq/PGkkeynK278I4ViMbS7Sksnz6BaHIy2LTy5/CUkp9ael2jVvZHhH2IUhgztQiCi94uUGTv2CRGKtjUZI7ZU5aKQcCSPm5uJZJmTqRcDmJV/KhdzdnPWUi9EecR+vsrbrxFwQYo7Hco0AJsMmS5A1yhlAnqyNWNphONu5WsX7T+kvnDY8CNC6FvSLHj1s3+MbdWohvJ/intiHpIK+TUSM7ZOwgzcg5mAUX/gPUd6Zbqt2P+CYHo4i5NGHUfEiL3ZspLhIOGFMBMtsPBhDoyAv9vdwQDpldG9lPbEIqxkRxuwEgI5EOx3Jo0+ueltfRFuQHwN2iv+sQqD0iGTJskFUtzu+QMn+lXuk9Lsn/w9lxo3HSim6OLprfDErgZh1Ig9SaKMwVVhmtEbTtNMB2LgIyn5dju0SM4HGxwB0e"
+    }
+  }
+}

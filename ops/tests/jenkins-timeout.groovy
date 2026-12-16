@@ -41,3 +41,12 @@ assert !OrblivioChecks.operatorRetry(check,null,request)
 assert !OrblivioChecks.operatorRetry(check,finished+[isBuilding:{true}],request)
 assert !OrblivioChecks.operatorRetry(check,finished+[result:Result.SUCCESS],request)
 OrblivioChecks.log.info('KAeHM passed manual retry checks')
+
+def verified = [id:12345,status:'completed',conclusion:'success',details_url:OrblivioChecks.LINK+'8/']
+assert OrblivioChecks.requestedImage('12345',verified)
+for (def patch in [[id:12346],[status:'in_progress'],[conclusion:'failure'],[details_url:'https://example.org/']]) {
+    assert !OrblivioChecks.requestedImage('12345',verified+patch)
+}
+assert !OrblivioChecks.requestedImage('',verified)
+assert !OrblivioChecks.requestedImage('12345',null)
+OrblivioChecks.log.info('KAeHM passed image trigger checks')
