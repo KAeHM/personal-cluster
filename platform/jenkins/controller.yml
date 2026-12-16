@@ -424,6 +424,89 @@ jenkins:
                     value: /tmp/ci-home
                   - name: CI
                     value: 'true'
+          - name: orblivio-publisher
+            id: contabo-orblivio-publisher
+            label: orblivio-publisher
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                volumes:
+                - name: ecr
+                  secret:
+                    secretName: orblivio-publisher
+                    defaultMode: 288
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  volumeMounts:
+                  - name: ecr
+                    mountPath: /ecr
+                    readOnly: true
+                  image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 900m
+                      memory: 1792Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 1500m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
           - name: kubernetes
             id: contabo-kubernetes
             label: kubernetes
@@ -692,7 +775,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "cde40ce502d06ea2c097b204ad3ab4404f1bfb20"
+        defaultVersion: "87f5f8994c4476b2131e9133268a1e434d5a3f8e"
         implicit: false
         allowVersionOverride: false
         retriever:

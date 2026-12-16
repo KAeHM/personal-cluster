@@ -133,6 +133,62 @@ class OrblivioChecks {
         }
     }
 
+    static final String IMAGE = 'Jenkins / Orblivio image'
+    static final String IMAGE_LINK = 'https://jenkins.kaehm.dev/job/orblivio-image/'
+
+    static boolean requestedImage(String request, check) {
+        request ==~ /[1-9][0-9]{0,18}/ && check?.status == 'completed' &&
+            check.conclusion == 'success' && check.id.toString() == request &&
+            check.details_url ==~ /https:\/\/jenkins\.kaehm\.dev\/job\/orblivio-verify\/[1-9][0-9]*\//
+    }
+
+    // A successful candidate is only a digest. Deployment requires a separate Nexo approval.
+    void images(j, verify, String mainId) {
+        def imageJob = j.getItem('orblivio-image')
+        if (!imageJob) return
+        def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/image-orblivio')
+        String request = file.isFile() ? file.text.trim() : ''
+        def parts = request.split('-', -1)
+        String retry = parts.length == 2 ? parts[1] : ''
+        if (parts.length > 1) request = (parts.length == 2 && retry ==~ /[1-9][0-9]{0,18}/) ? parts[0] : ''
+        def previous = imageJob.lastBuild
+        String revision = identity(previous)
+        def fields = mainId.split(':')
+        def main = fields[3]
+        def tree = fields[5]
+        boolean busy = imageJob.isBuilding() || imageJob.inQueue
+        if (revision && revision ==~ /image1:[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,18}/) {
+            def sha = revision.split(':')[1]
+            def data = api("commits/${sha}/check-runs?app_id=${credential.appID}&filter=all&per_page=100")
+            def saved = data.check_runs.findAll { it.name == IMAGE && it.external_id == revision &&
+                it.head_sha == sha && it.app.id.toString() == credential.appID }.max { it.id }
+            String link = IMAGE_LINK + previous.number + '/'
+            if (!saved || saved.status != 'completed' || saved.details_url != link) {
+                def update = [details_url:link, status:'in_progress']
+                if (!previous.isBuilding() && previous.result != null) {
+                    String digest = previous.description ?: ''
+                    boolean success = previous.result == Result.SUCCESS && digest ==~ /sha256:[a-f0-9]{64}/
+                    update.status = 'completed'
+                    update.conclusion = success ? 'success' : (previous.result == Result.ABORTED ? 'cancelled' : 'failure')
+                    update.output = [title:"Orblivio · image #${previous.number}",
+                        summary:success ? "image1:${previous.number}:${digest}" : 'Nenhum digest aprovado. Consulte o job privado.']
+                }
+                if (!saved || saved.details_url != link)
+                    api('check-runs','POST',[name:IMAGE,head_sha:sha,external_id:revision] + update)
+                else if (update.status != saved.status)
+                    api("check-runs/${saved.id}",'PATCH',update)
+                return
+            }
+            if (revision == "image1:${main}:${tree}:${request}") {
+                if (!retry || saved.id.toString() != retry || !(saved.conclusion in ['failure','cancelled'])) return
+            } else if (retry) return
+        } else if (retry) return
+        if (!request || busy || verify.inQueue || verify.isBuilding() || !requestedImage(request, latest(mainId))) return
+        String id = "image1:${main}:${tree}:${request}"
+        def params = new ParametersAction(new StringParameterValue('REVISION', id))
+        imageJob.scheduleBuild2(0,new CauseAction(new Cause.RemoteCause('127.0.0.1','Verified main image')),params)
+    }
+
     void tick() {
         def j = Jenkins.get()
         def job = j.getItem(JOB)
@@ -169,6 +225,7 @@ class OrblivioChecks {
         def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/retry-orblivio')
         String request = file.isFile() ? file.text.trim() : ''
         ids.each { reconcile(job,it,pin,request) }
+        images(j, job, ids.first())
     }
 }
 

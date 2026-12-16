@@ -68,6 +68,11 @@ for template in cloud["templates"]:
     check(pod["nodeSelector"]["kubernetes.io/hostname"] == "worker-1", key)
     check(not any("hostPath" in v for v in pod.get("volumes", [])), key)
     check({c["name"] for c in pod["containers"]} >= {"jnlp", "tools"}, key)
+    if key == "orblivio-publisher":
+        check([v["secret"]["secretName"] for v in pod["volumes"]] == ["orblivio-publisher"], "Publisher credential")
+        check([c["name"] for c in pod["containers"] if c.get("volumeMounts")] == ["tools"], "Isolate publisher")
+    else:
+        check("orblivio-publisher" not in text and "secretName" not in text, "No credentials on build agents")
     if key == "node":
         requests = {c["name"]: c["resources"]["requests"]["cpu"] for c in pod["containers"]}
         limits = {c["name"]: c["resources"]["limits"]["cpu"] for c in pod["containers"]}
@@ -80,8 +85,8 @@ for template in cloud["templates"]:
         check(re.search(r"@sha256:[a-f0-9]{64}$", container["image"]), key)
         check({"cpu", "memory", "ephemeral-storage"} <= container["resources"]["limits"].keys(), key)
 
-check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android"}, "Profiles")
-for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify"):
+check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android", "orblivio-publisher"}, "Profiles")
+for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify", "orblivio-image"):
     check(f"pipelineJob('{name}')" in files["jobs.groovy"], name)
 library, = jc["unclassified"]["globalUntrustedLibraries"]["libraries"]
 check(re.fullmatch("[a-f0-9]{40}", library["defaultVersion"]) and not library["allowVersionOverride"], "Library pin")

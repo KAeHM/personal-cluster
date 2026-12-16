@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ecr-orblivio-read.json
+  - ecr-orblivio-publish.json
+  - service.yaml
+configMapGenerator:
+  - name: orblivio-ecr-refresh
+    namespace: ci-system
+    files: [refresh.py]

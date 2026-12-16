@@ -1,0 +1,48 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: refresh-orblivio-ecr, namespace: comunidades-qa}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [orblivio-ecr]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: refresh-orblivio-ecr, namespace: comunidades-qa}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: refresh-orblivio-ecr}
+subjects:
+  - {kind: ServiceAccount, name: orblivio-ecr-refresh, namespace: ci-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: refresh-orblivio-ecr, namespace: comunidades-prod}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [orblivio-ecr]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: refresh-orblivio-ecr, namespace: comunidades-prod}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: refresh-orblivio-ecr}
+subjects:
+  - {kind: ServiceAccount, name: orblivio-ecr-refresh, namespace: ci-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: refresh-orblivio-ecr, namespace: ci-build}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [orblivio-publisher]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: refresh-orblivio-ecr, namespace: ci-build}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: refresh-orblivio-ecr}
+subjects:
+  - {kind: ServiceAccount, name: orblivio-ecr-refresh, namespace: ci-system}

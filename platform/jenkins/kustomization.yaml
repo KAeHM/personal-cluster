@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - access.yaml
+  - orblivio-registry
   - controller.yaml
   - jenkins-github-sealed.json
   - jenkins-ci-app-sealed.json

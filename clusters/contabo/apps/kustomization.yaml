@@ -24,3 +24,4 @@ resources:
   - comunidades-app.json
   - comunidades-qa-project.yaml
   - comunidades-qa-app.yaml
+  - orblivio-registry.yaml
