@@ -38,7 +38,55 @@ spec:
         resources:
           requests: { cpu: 100m, memory: 256Mi }
           limits: { cpu: 500m, memory: 768Mi }
+        extraContainerVolumes:
+          - name: orblivio-voice-panel
+            secret:
+              secretName: orblivio-voice-panel-v1-0-0-63da8e68cabd
+              defaultMode: 292 # 0444
+              items:
+                - key: module.js
+                  path: dist/module.js
+                - key: plugin.json
+                  path: dist/plugin.json
+                - key: voice.svg
+                  path: dist/voice.svg
+        extraVolumeMounts:
+          - name: orblivio-voice-panel
+            mountPath: /var/lib/grafana/plugins/orblivio-voice-panel
+            subPath: dist
+            readOnly: true
+        extraInitContainers:
+          - name: verify-orblivio-voice-panel
+            image: docker.io/library/busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
+            command: ["/bin/sh", "-ec"]
+            args:
+              - |
+                cd /plugin
+                sha256sum -c - <<'SHA256SUMS'
+                63da8e68cabda575766bf329cce3d660ca3b5a2579d86b53b81bfdc26d7dadbc  module.js
+                1bfaf989dbf7e6c51b0bbde9e32510753ab0ef5a82f81ddc7af07499fe5065aa  plugin.json
+                4940fbd6b4b46fe83e2077d2435902a0a70309da684bccb8b9d4751d543763f9  voice.svg
+                SHA256SUMS
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 472
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+              seccompProfile:
+                type: RuntimeDefault
+            resources:
+              requests: { cpu: 5m, memory: 4Mi }
+              limits: { cpu: 50m, memory: 16Mi }
+            volumeMounts:
+              - name: orblivio-voice-panel
+                mountPath: /plugin
+                subPath: dist
+                readOnly: true
         grafana.ini:
+          plugins:
+            allow_loading_unsigned_plugins: orblivio-voice-panel
           server:
             root_url: https://grafana.kaehm.dev
           analytics:
