@@ -5,3 +5,5 @@ resources:
   - traefik-metrics.yaml
   - platform-alerts.yaml
   - call-alerts.yaml
+  - orblivio-voice-panel-sealed.json
+  - orblivio-voice-panel-ingress.yaml
