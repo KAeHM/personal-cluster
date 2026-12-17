@@ -25,7 +25,7 @@ jenkins:
         namespace: "ci-build"
         jenkinsUrl: "http://jenkins.ci-system.svc.cluster.local:8080/"
         webSocket: true
-        containerCapStr: "1"
+        containerCapStr: "2"
         connectTimeout: 15
         readTimeout: 45
         maxRequestsPerHostStr: "16"
@@ -74,7 +74,7 @@ jenkins:
                       memory: 256Mi
                       ephemeral-storage: 200Mi
                     limits:
-                      cpu: 500m
+                      cpu: 250m
                       memory: 512Mi
                       ephemeral-storage: 1Gi
                   workingDir: /home/jenkins/agent
@@ -90,11 +90,92 @@ jenkins:
                     runAsGroup: 1000
                   resources:
                     requests:
-                      cpu: 900m
-                      memory: 1792Mi
+                      cpu: 1400m
+                      memory: 2816Mi
                       ephemeral-storage: 1Gi
                     limits:
-                      cpu: 2500m
+                      cpu: 2250m
+                      memory: 3584Mi
+                      ephemeral-storage: 14Gi
+                  command:
+                  - /bin/sh
+                  - -c
+                  args:
+                  - exec sleep 7200
+                  workingDir: /home/jenkins/agent
+                  env:
+                  - name: HOME
+                    value: /tmp/ci-home
+                  - name: CI
+                    value: 'true'
+          - name: orblivio-builder
+            id: contabo-orblivio-builder
+            label: orblivio-builder
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: ci-agent
+            activeDeadlineSeconds: 3600
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext:
+                  runAsNonRoot: true
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                nodeSelector:
+                  kubernetes.io/hostname: worker-1
+                volumes:
+                - name: transfer
+                  persistentVolumeClaim:
+                    claimName: orblivio-transfer
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                      ephemeral-storage: 200Mi
+                    limits:
+                      cpu: 250m
+                      memory: 512Mi
+                      ephemeral-storage: 1Gi
+                  workingDir: /home/jenkins/agent
+                - name: tools
+                  volumeMounts:
+                  - name: transfer
+                    mountPath: /transfer
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  imagePullPolicy: IfNotPresent
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                  resources:
+                    requests:
+                      cpu: 1400m
+                      memory: 2816Mi
+                      ephemeral-storage: 1Gi
+                    limits:
+                      cpu: 2250m
                       memory: 3584Mi
                       ephemeral-storage: 14Gi
                   command:
@@ -448,6 +529,10 @@ jenkins:
                 nodeSelector:
                   kubernetes.io/hostname: worker-1
                 volumes:
+                - name: transfer
+                  persistentVolumeClaim:
+                    claimName: orblivio-transfer
+                    readOnly: true
                 - name: ecr
                   secret:
                     secretName: orblivio-publisher
@@ -475,6 +560,9 @@ jenkins:
                   workingDir: /home/jenkins/agent
                 - name: tools
                   volumeMounts:
+                  - name: transfer
+                    mountPath: /transfer
+                    readOnly: true
                   - name: ecr
                     mountPath: /ecr
                     readOnly: true
@@ -775,7 +863,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "2dbc1ed383c905afcaa79d7864ee5bacb8052073"
+        defaultVersion: "9f1a40cb2166c2992b196682c6f9d97ed8e9b81c"
         implicit: false
         allowVersionOverride: false
         retriever:

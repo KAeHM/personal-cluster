@@ -50,14 +50,18 @@ subjects:
 ---
 apiVersion: v1
 kind: ResourceQuota
-metadata: {name: agent-cap, namespace: ci-build}
+metadata:
+  name: agent-cap
+  namespace: ci-build
+  annotations: {argocd.argoproj.io/sync-wave: "-2"}
 spec:
   hard:
-    pods: "1"
-    limits.cpu: "3"
-    limits.memory: 4Gi
-    limits.ephemeral-storage: 15Gi
-    persistentvolumeclaims: "0"
+    pods: "2"
+    limits.cpu: "5"
+    limits.memory: 8Gi
+    limits.ephemeral-storage: 30Gi
+    persistentvolumeclaims: "1"
+    requests.storage: 1Gi
     services: "0"
 ---
 apiVersion: v1
@@ -85,6 +89,10 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ci-system}}
           podSelector: {matchLabels: {app: jenkins}}
       ports: [{protocol: TCP, port: 8080}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ci-system}}
+          podSelector: {matchLabels: {app: npm-cache}}
+      ports: [{protocol: TCP, port: 8083}]
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

@@ -50,3 +50,43 @@ for (def patch in [[id:12346],[status:'in_progress'],[conclusion:'failure'],[det
 assert !OrblivioChecks.requestedImage('',verified)
 assert !OrblivioChecks.requestedImage('12345',null)
 OrblivioChecks.log.info('KAeHM passed image trigger checks')
+
+// No external calls or actual jobs. Simulate three candidates in one poll and
+// another poll while one run is still waiting to start.
+class QueueProbe extends OrblivioChecks {
+    List events = []
+    def latest(String id) { null }
+    def api(String path, String method='GET', Map data=null) {
+        assert path == 'check-runs' && method == 'POST'
+        events << data
+    }
+}
+def revisions = (0..2).collect { "orb1:${it}".toString() + (':' + pin) * 4 }
+def queued = []
+def history = []
+def verifier = [name:OrblivioChecks.JOB, builds:[limit:{ int count -> history }]]
+verifier.scheduleBuild2 = { delay, cause, params ->
+    queued << [task:verifier, getAction:{ type -> type == ParametersAction ? params : null }]
+    true
+}
+def instance = [queue:[items:queued], getItem:{ String name -> null }]
+def probe = new QueueProbe()
+def cycle = {
+    def active = OrblivioChecks.occupied(instance,verifier)
+    revisions.each { probe.reconcile(verifier,it,pin,'',active) }
+}
+cycle()
+assert queued.collect { OrblivioChecks.identity(it) } == revisions[0..1]
+cycle()
+assert queued.size() == 2
+def running = queued.remove(0) + [number:1, isBuilding:{ true }]
+history << running
+cycle()
+assert queued.size() == 1 && probe.events.last().status == 'in_progress'
+running.isBuilding = { false }
+running.result = Result.SUCCESS
+cycle()
+assert queued.collect { OrblivioChecks.identity(it) } == revisions[1..2]
+assert probe.events.find { it.status == 'completed' && it.conclusion == 'success' }
+assert probe.events.findAll { it.status == 'queued' }*.external_id == revisions
+OrblivioChecks.log.info('KAeHM passed parallel scheduling checks')

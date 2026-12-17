@@ -21,6 +21,7 @@ spec:
         metadata:
           labels: {app: orblivio-ecr-refresh}
         spec:
+          nodeSelector: {kubernetes.io/hostname: worker-1}
           serviceAccountName: orblivio-ecr-refresh
           automountServiceAccountToken: false
           restartPolicy: Never

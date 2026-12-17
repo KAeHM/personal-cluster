@@ -48,14 +48,29 @@ for line in files["plugins.lock"].splitlines():
 check("github-checks" not in plugins, "Read-only GitHub App cannot publish check runs")
 
 quota = resource("ResourceQuota", "agent-cap")["spec"]["hard"]
-check(quota["pods"] == "1" and quota["persistentvolumeclaims"] == "0", "Agent quota")
-check(quota["limits.cpu"] == "3" and quota["limits.memory"] == "4Gi" and
-      quota["limits.ephemeral-storage"] == "15Gi", "Agent limits")
+check(quota["pods"] == "2" and quota["persistentvolumeclaims"] == "1" and quota["requests.storage"] == "1Gi", "Agent quota")
+check(quota["limits.cpu"] == "5" and quota["limits.memory"] == "8Gi" and
+      quota["limits.ephemeral-storage"] == "30Gi", "Agent limits")
 priority = resource("PriorityClass", "jenkins-disposable")
 check(priority["preemptionPolicy"] == "Never" and priority["value"] < 0, "Agent priority")
 cloud, = config["clouds"]
 cloud = cloud["kubernetes"]
-check(cloud["containerCapStr"] == "1" and cloud["namespace"] == "ci-build" and cloud["webSocket"], "Cloud scope")
+check(cloud["containerCapStr"] == "2" and cloud["namespace"] == "ci-build" and cloud["webSocket"], "Cloud scope")
+check(deployment["nodeSelector"]["kubernetes.io/hostname"] == "cp-1", "Controller location")
+for job, host in (("jenkins-backup", "cp-1"), ("orblivio-ecr-refresh", "worker-1")):
+    spec = resource("CronJob", job)["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    check(spec["nodeSelector"]["kubernetes.io/hostname"] == host, job)
+for name, ns in (("orblivio-transfer", "ci-build"), ("npm-cache", "ci-system")):
+    claim = resource("PersistentVolumeClaim", name)
+    check(claim["metadata"]["namespace"] == ns and claim["spec"]["storageClassName"] == "local-path", name)
+    check(claim["spec"]["accessModes"] == ["ReadWriteOnce"], name)
+cache = resource("Deployment", "npm-cache")["spec"]["template"]["spec"]
+check(cache["nodeSelector"]["kubernetes.io/hostname"] == "worker-1" and
+      cache["automountServiceAccountToken"] is False, "Cache location and isolation")
+config_map = next(v["configMap"]["name"] for v in cache["volumes"] if "configMap" in v)
+nginx = resource("ConfigMap", config_map)["data"]["nginx.conf"]
+for text in ("proxy_ssl_verify on;", "proxy_pass_request_headers off;", "max_size=3g", "set $registry registry.npmjs.org;"):
+    check(text in nginx, "Registry cache " + text)
 profiles = set()
 for template in cloud["templates"]:
     key = template["label"]
@@ -68,16 +83,27 @@ for template in cloud["templates"]:
     check(pod["nodeSelector"]["kubernetes.io/hostname"] == "worker-1", key)
     check(not any("hostPath" in v for v in pod.get("volumes", [])), key)
     check({c["name"] for c in pod["containers"]} >= {"jnlp", "tools"}, key)
+    volumes = pod.get("volumes", [])
+    claims = [v["persistentVolumeClaim"] for v in volumes if "persistentVolumeClaim" in v]
+    if key in ("orblivio-publisher", "orblivio-builder"):
+        claim, = claims
+        readonly = key == "orblivio-publisher"
+        check(claim["claimName"] == "orblivio-transfer" and claim.get("readOnly", False) == readonly, key)
+        mounts = [(c["name"], m["mountPath"], m.get("readOnly", False)) for c in pod["containers"]
+                  for m in c.get("volumeMounts", []) if m["name"] == "transfer"]
+        check(mounts == [("tools", "/transfer", readonly)], key)
+    else:
+        check(not volumes, "Unexpected shared storage for " + key)
     if key == "orblivio-publisher":
-        check([v["secret"]["secretName"] for v in pod["volumes"]] == ["orblivio-publisher"], "Publisher credential")
+        check([v["secret"]["secretName"] for v in volumes if "secret" in v] == ["orblivio-publisher"], "Publisher credential")
         check([c["name"] for c in pod["containers"] if c.get("volumeMounts")] == ["tools"], "Isolate publisher")
     else:
         check("orblivio-publisher" not in text and "secretName" not in text, "No credentials on build agents")
-    if key == "node":
+    if key in ("node", "orblivio-builder"):
         requests = {c["name"]: c["resources"]["requests"]["cpu"] for c in pod["containers"]}
         limits = {c["name"]: c["resources"]["limits"]["cpu"] for c in pod["containers"]}
-        check(requests == {"jnlp": "100m", "tools": "900m"}, "Node CPU requests")
-        check(limits == {"jnlp": "500m", "tools": "2500m"}, "Node CPU limits")
+        check(requests == {"jnlp": "100m", "tools": "1400m"}, "Node CPU requests")
+        check(limits == {"jnlp": "250m", "tools": "2250m"}, "Node CPU limits")
     for container in pod["containers"]:
         security = container["securityContext"]
         check(security["runAsUser"] != 0 and security["allowPrivilegeEscalation"] is False, key)
@@ -85,7 +111,7 @@ for template in cloud["templates"]:
         check(re.search(r"@sha256:[a-f0-9]{64}$", container["image"]), key)
         check({"cpu", "memory", "ephemeral-storage"} <= container["resources"]["limits"].keys(), key)
 
-check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android", "orblivio-publisher"}, "Profiles")
+check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android", "orblivio-builder", "orblivio-publisher"}, "Profiles")
 for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify", "orblivio-image"):
     check(f"pipelineJob('{name}')" in files["jobs.groovy"], name)
 library, = jc["unclassified"]["globalUntrustedLibraries"]["libraries"]

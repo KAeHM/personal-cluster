@@ -19,6 +19,7 @@ spec:
         metadata:
           labels: {app: jenkins-backup}
         spec:
+          nodeSelector: {kubernetes.io/hostname: cp-1}
           automountServiceAccountToken: false
           restartPolicy: Never
           securityContext:
