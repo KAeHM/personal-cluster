@@ -98,6 +98,7 @@ orblivioVerify(params.REVISION)
 }
 
 pipelineJob('orblivio-image') {
+    properties { disableConcurrentBuilds() }
     description('Imagem privada de uma main verificada. Não publica releases nem altera os ambientes.')
     logRotator { daysToKeep(30); numToKeep(100) }
     parameters {

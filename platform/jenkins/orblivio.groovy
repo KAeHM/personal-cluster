@@ -101,9 +101,25 @@ class OrblivioChecks {
              (run.result == Result.ABORTED && check.conclusion == 'cancelled'))
     }
 
-    void reconcile(job, String id, String pin, String request) {
+    // Count Workflow jobs, not the individual Kubernetes queue entries they create.
+    // Read the queue before runs so a starting build cannot fall between snapshots.
+    static Set occupied(j, verify) {
+        def jobs = [verify] + ['orblivio-image','library-source','library-smoke','platform-smoke'].collect { j.getItem(it) }.findAll { it }
+        Set active = new HashSet()
+        for (def item : j.queue.items) {
+            if (jobs.contains(item.task)) active.add(item.task == verify ? identity(item) : item.task.name)
+        }
+        for (def job : jobs) {
+            for (def run : job.builds.limit(200)) {
+                if (run.isBuilding()) active.add(job == verify ? identity(run) : job.name)
+            }
+        }
+        return active
+    }
+
+    void reconcile(job, String id, String pin, String request, Set active) {
         def check = latest(id)
-        def run = job.builds.limit(100).find { identity(it) == id }
+        def run = job.builds.limit(200).find { identity(it) == id }
         def url = run ? LINK + run.number + '/' : null
         boolean retry = operatorRetry(check, run, request) || (check?.status == 'completed' && check.conclusion == 'cancelled' &&
             check.details_url == url && expiredOnPreviousPin(run, pin))
@@ -111,14 +127,17 @@ class OrblivioChecks {
             (check.details_url?.startsWith(LINK) && check.details_url.tokenize('/').last().toInteger() > run.number))) return
         def head = id.split(':')[3]
         if (!run || retry) {
-            if (job.inQueue || job.isBuilding()) return
+            if (active.size() >= 2 || active.contains(id)) return
             def params = new ParametersAction(new StringParameterValue('REVISION', id))
             if (job.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','GitHub revision')), params)) {
+                active.add(id)
                 log.info("Enqueued ${id}")
                 if (!check || retry) api('check-runs','POST',[name:CHECK,head_sha:head,external_id:id,status:'queued',details_url:LINK])
             }
             return
         }
+        // A queued retry must not inherit the previous run's failure.
+        if (active.contains(id) && !run.isBuilding() && check?.status == 'queued') return
         def update = [details_url:url, status:'in_progress']
         if (!run.isBuilding() && run.result != null) {
             update.status = 'completed'
@@ -143,7 +162,7 @@ class OrblivioChecks {
     }
 
     // A successful candidate is only a digest. Deployment requires a separate Nexo approval.
-    void images(j, verify, String mainId) {
+    void images(j, Set active, String mainId) {
         def imageJob = j.getItem('orblivio-image')
         if (!imageJob) return
         def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/image-orblivio')
@@ -185,7 +204,7 @@ class OrblivioChecks {
             } else if (retry) return
         } else if (retry) return
         if (!request) return
-        if (busy || verify.inQueue || verify.isBuilding()) {
+        if (busy || active.size() >= 2) {
             log.info('Orblivio image waiting for a free executor')
             return
         }
@@ -223,7 +242,15 @@ class OrblivioChecks {
             }
             if (rows.size() < 100 || rows.last().updated_at < START) break
         }
-        for (def run : job.builds.limit(10)) {
+        for (def item : j.queue.items) {
+            if (item.task != job) continue
+            String id = identity(item)
+            if (id ==~ /orb1:[0-9]+(:[a-f0-9]{40}){4}/ && !ids.contains(id) && j.queue.cancel(item)) {
+                def old = latest(id)
+                if (old?.status == 'queued') api("check-runs/${old.id}",'PATCH',[status:'completed',conclusion:'cancelled'])
+            }
+        }
+        for (def run : job.builds.limit(200)) {
             def id = identity(run)
             if (!id || ids.contains(id) || !(id ==~ /orb1:[0-9]+(:[a-f0-9]{40}){4}/)) continue
             if (run.isBuilding()) run.doStop()
@@ -233,15 +260,18 @@ class OrblivioChecks {
             }
         }
         String pin = GlobalUntrustedLibraries.get().libraries.find { it.name == 'kaehm-ci' }?.defaultVersion
-        // Run the short library probe first, as only one agent fits the quota.
+        Set active = occupied(j, job)
+        // Give the library probe priority when recovering from a controller upgrade.
         def source = j.getItem('library-source')
-        if (expiredOnPreviousPin(source?.lastBuild, pin) && !job.isBuilding() && !job.inQueue) {
+        if (expiredOnPreviousPin(source?.lastBuild, pin) && active.isEmpty()) {
             if (source.inQueue || source.scheduleBuild2(0, new CauseAction(new Cause.RemoteCause('127.0.0.1','CI library upgrade')))) return
         }
         def file = new File('/var/run/secrets/kubernetes.io/serviceaccount/retry-orblivio')
         String request = file.isFile() ? file.text.trim() : ''
-        ids.each { reconcile(job,it,pin,request) }
-        images(j, job, ids.first())
+        // Always update running Checks, even with no free slot. Prefer main, then older PRs.
+        reconcile(job, ids.first(), pin, request, active)
+        ids.drop(1).reverse().each { reconcile(job, it, pin, request, active) }
+        images(j, active, ids.first())
     }
 }
 
