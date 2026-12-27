@@ -863,7 +863,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "94dd673494f1dfe347cbc9c64744ecc46c34a037"
+        defaultVersion: "1983d17a7ee6c3ac059e8a5b8e57e42e029f2931"
         implicit: false
         allowVersionOverride: false
         retriever:
