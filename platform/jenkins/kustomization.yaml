@@ -19,7 +19,6 @@ configMapGenerator:
       - install-plugins.py
       - controller.yml
       - jobs.groovy
-      - orblivio.groovy
       - nginx.conf
       - backup.py
   - name: npm-cache-config

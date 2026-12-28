@@ -82,10 +82,10 @@ pipelineJob('library-source') {
 }
 
 pipelineJob('orblivio-verify') {
-    description('Validação interna de main e PRs. Para repetir uma execução, copie REVISION do build correspondente.')
+    description('Testes básicos da main em pod descartável.')
     logRotator { daysToKeep(30); numToKeep(200) }
     parameters {
-        stringParam('REVISION', '', 'Identidade completa criada pelo controlador')
+        stringParam('REVISION', '', 'SHA completo da main')
     }
     definition {
         cps {
@@ -102,13 +102,33 @@ pipelineJob('orblivio-image') {
     description('Imagem privada de uma main verificada. Não publica releases nem altera os ambientes.')
     logRotator { daysToKeep(30); numToKeep(100) }
     parameters {
-        stringParam('REVISION', '', 'Revisão e Check de origem')
+        stringParam('REVISION', '', 'image2:SHA:TREE recebido do job de release')
     }
     definition {
         cps {
             sandbox()
             script("""@Library('kaehm-ci') _
 orblivioImage(params.REVISION)
+""")
+        }
+    }
+}
+
+
+pipelineJob('orblivio-release') {
+    properties { disableConcurrentBuilds() }
+    description('Entrega da main aprovada no Docker local. Mudanças de infraestrutura exigem operação manual.')
+    logRotator { daysToKeep(90); numToKeep(100) }
+    parameters {
+        choiceParam('MODE', ['validar', 'preparar', 'publicar'], 'Validar executa os testes básicos. Preparar gera pacotes privados. Publicar libera os três canais.')
+        stringParam('REVISION', '', 'SHA completo do commit atual da main')
+        textParam('DOCKER_RECEIPT', '', 'Conteúdo do JSON produzido por pnpm ci:docker na árvore escolhida')
+    }
+    definition {
+        cps {
+            sandbox()
+            script("""@Library('kaehm-ci') _
+orblivioRelease(params.REVISION, params.MODE, params.DOCKER_RECEIPT)
 """)
         }
     }

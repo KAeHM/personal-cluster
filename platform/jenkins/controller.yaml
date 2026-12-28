@@ -98,7 +98,6 @@ spec:
             - {name: plugins, mountPath: /var/jenkins_home/plugins}
             - {name: temp, mountPath: /tmp}
             - {name: config, mountPath: /opt/jenkins-config, readOnly: true}
-            - {name: config, mountPath: /var/jenkins_home/init.groovy.d/orblivio.groovy, subPath: orblivio.groovy, readOnly: true}
             - {name: creds, mountPath: /run/jenkins-secrets, readOnly: true}
             - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
         - name: edge
@@ -126,12 +125,6 @@ spec:
                   items:
                     - path: namespace
                       fieldRef: {fieldPath: metadata.namespace}
-                    - path: image-orblivio
-                      fieldRef:
-                        fieldPath: "metadata.annotations['ci.kaehm.dev/image-orblivio']"
-                    - path: retry-orblivio
-                      fieldRef:
-                        fieldPath: "metadata.annotations['ci.kaehm.dev/retry-orblivio']"
         - {name: home, persistentVolumeClaim: {claimName: jenkins-home}}
         - {name: plugins, emptyDir: {sizeLimit: 1Gi}}
         - {name: temp, emptyDir: {sizeLimit: 1Gi}}
