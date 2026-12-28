@@ -112,7 +112,7 @@ for template in cloud["templates"]:
         check({"cpu", "memory", "ephemeral-storage"} <= container["resources"]["limits"].keys(), key)
 
 check(profiles == {"node", "node-pg16", "node-postgres", "python", "playwright", "kubernetes", "android", "orblivio-builder", "orblivio-publisher"}, "Profiles")
-for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify", "orblivio-image"):
+for name in ("platform-smoke", "library-smoke", "library-source", "orblivio-verify", "orblivio-image", "orblivio-release"):
     check(f"pipelineJob('{name}')" in files["jobs.groovy"], name)
 library, = jc["unclassified"]["globalUntrustedLibraries"]["libraries"]
 check(re.fullmatch("[a-f0-9]{40}", library["defaultVersion"]) and not library["allowVersionOverride"], "Library pin")
@@ -124,13 +124,22 @@ check("github" in config["securityRealm"] and "local" not in config["securityRea
 check(library["retriever"]["modernSCM"]["scm"]["gitSource"]["credentialsId"] == "kaehm-library", "App authentication")
 apps = {item["gitHubApp"]["id"]: item["gitHubApp"] for item in
         jc["credentials"]["system"]["domainCredentials"][0]["credentials"] if "gitHubApp" in item}
-for cred, scope, mode in [("orblivio-source", "GLOBAL", "CONTENTS_READ"), ("orblivio-checks", "SYSTEM", "INHERIT_ALL")]:
-    app = apps[cred]
-    check(app["scope"] == scope and app["defaultPermissionsStrategy"] == mode, cred)
-    check(app["repositoryAccessStrategy"] == {"specificRepositories": {
-        "owner": "KAeHM", "repositories": ["comunidades"]}}, cred)
-check("orblivio-checks" not in files["jobs.groovy"], "Check publishing must stay on controller")
-check("orblivio.groovy" in files and "orblivioVerify(params.REVISION)" in files["jobs.groovy"], "Verifier")
+app = apps["orblivio-source"]
+check(app["scope"] == "GLOBAL" and app["defaultPermissionsStrategy"] == "CONTENTS_READ", "Read-only source")
+check(app["repositoryAccessStrategy"] == {"specificRepositories": {
+    "owner": "KAeHM", "repositories": ["comunidades"]}}, "Application repository scope")
+check("orblivio-checks" not in apps and "orblivio.groovy" not in files, "Legacy polling enabled")
+check("orblivioVerify(params.REVISION)" in files["jobs.groovy"], "Verifier")
+release = files["jobs.groovy"].split("pipelineJob('orblivio-release')")[1]
+check("disableConcurrentBuilds()" in release and "triggers" not in release and
+      "['validar', 'preparar', 'publicar']" in release and
+      "orblivioRelease(params.REVISION, params.MODE, params.DOCKER_RECEIPT)" in release, "Manual release")
+node, = config["nodes"]
+windows = node["permanent"]
+check(windows["name"] == "orblivio-windows-release" and windows["mode"] == "EXCLUSIVE"
+      and windows["numExecutors"] == 1 and "inbound" in windows["launcher"], "Dedicated release agent")
+check("location = /wsagents/" in files["nginx.conf"].split("listen 8082")[0]
+      and "/wsagents/" not in files["nginx.conf"].split("listen 8082")[1], "Agent endpoint must stay private")
 check(set(resource("SealedSecret", "jenkins-ci-app")["spec"]["encryptedData"]) == {"CI_APP_ID", "CI_APP_KEY"}, "CI keys")
 json.loads(resource("ConfigMap", "jenkins-dashboard")["data"]["jenkins.json"])
 print(f"Verified {len(docs)} resources, {len(plugins)} plugin pins and {len(profiles)} agent profiles.")

@@ -18,6 +18,17 @@ jenkins:
             name: "KAeHM"
             permissions:
               - "Overall/Administer"
+  nodes:
+    - permanent:
+        name: "orblivio-windows-release"
+        nodeDescription: "Windows x64 dedicado a entregas manuais da main"
+        remoteFS: 'C:\Jenkins'
+        mode: EXCLUSIVE
+        numExecutors: 1
+        launcher:
+          inbound:
+            workDirSettings:
+              disabled: false
   clouds:
     - kubernetes:
         name: "kubernetes"
@@ -840,17 +851,6 @@ credentials:
                   owner: KAeHM
                   repositories:
                     - comunidades
-          - gitHubApp:
-              id: orblivio-checks
-              scope: SYSTEM
-              appID: "${CI_APP_ID}"
-              privateKey: "${CI_APP_KEY}"
-              defaultPermissionsStrategy: INHERIT_ALL
-              repositoryAccessStrategy:
-                specificRepositories:
-                  owner: KAeHM
-                  repositories:
-                    - comunidades
           - string:
               scope: SYSTEM
               id: webhook-hmac
@@ -863,7 +863,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "1983d17a7ee6c3ac059e8a5b8e57e42e029f2931"
+        defaultVersion: "a275e09087cd24ceaabe2ac6b6b2ab85142c72b6"
         implicit: false
         allowVersionOverride: false
         retriever:
