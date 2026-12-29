@@ -26,7 +26,7 @@ def check(condition, message):
 for doc in docs:
     check(doc["kind"] != "Secret", "Plaintext Secret")
     if doc["kind"] not in ("Namespace", "PriorityClass"):
-        check(doc["metadata"].get("namespace") in ("ci-system", "ci-build"), "Unexpected namespace")
+        check(doc["metadata"].get("namespace") in ("ci-system", "ci-build", "ci-release"), "Unexpected namespace")
     if doc["kind"] == "Namespace":
         check(doc["metadata"]["labels"]["pod-security.kubernetes.io/enforce"] == "restricted", "Pod security")
 
@@ -53,7 +53,7 @@ check(quota["limits.cpu"] == "5" and quota["limits.memory"] == "8Gi" and
       quota["limits.ephemeral-storage"] == "30Gi", "Agent limits")
 priority = resource("PriorityClass", "jenkins-disposable")
 check(priority["preemptionPolicy"] == "Never" and priority["value"] < 0, "Agent priority")
-cloud, = config["clouds"]
+cloud, private = config["clouds"]
 cloud = cloud["kubernetes"]
 check(cloud["containerCapStr"] == "2" and cloud["namespace"] == "ci-build" and cloud["webSocket"], "Cloud scope")
 check(deployment["nodeSelector"]["kubernetes.io/hostname"] == "cp-1", "Controller location")
@@ -132,14 +132,86 @@ check("orblivio-checks" not in apps and "orblivio.groovy" not in files, "Legacy 
 check("orblivioVerify(params.REVISION)" in files["jobs.groovy"], "Verifier")
 release = files["jobs.groovy"].split("pipelineJob('orblivio-release')")[1]
 check("disableConcurrentBuilds()" in release and "triggers" not in release and
-      "['validar', 'preparar', 'publicar']" in release and
+      "['validar', 'compilar', 'preparar', 'publicar']" in release and
       "orblivioRelease(params.REVISION, params.MODE, params.DOCKER_RECEIPT)" in release, "Manual release")
-node, = config["nodes"]
-windows = node["permanent"]
-check(windows["name"] == "orblivio-windows-release" and windows["mode"] == "EXCLUSIVE"
-      and windows["numExecutors"] == 1 and "inbound" in windows["launcher"], "Dedicated release agent")
-check("location = /wsagents/" in files["nginx.conf"].split("listen 8082")[0]
-      and "/wsagents/" not in files["nginx.conf"].split("listen 8082")[1], "Agent endpoint must stay private")
+check(not config.get("nodes"), "Remove permanent Windows executors")
+check("location = /wsagents/" not in files["nginx.conf"] and "cli|wsagents|" in files["nginx.conf"],
+      "Do not expose inbound agents")
+check("cpsScm" not in files["jobs.groovy"], "No mutable pipeline definitions")
+cloud = private["kubernetes"]
+check(cloud["namespace"] == "ci-release" and cloud["containerCapStr"] == "2" and cloud["webSocket"], "Release cloud")
+claim = resource("PersistentVolumeClaim", "orblivio-releases")
+check(claim["metadata"]["namespace"] == "ci-release" and claim["spec"]["accessModes"] == ["ReadWriteOnce"], "Release state")
+access = {"validar": {"git-read", "kube"}, "android": {"android"}}
+access["preparar"] = access["validar"] | {"state", "desktop", "actions", "registry"}
+access["publicar"] = access["preparar"] | {"git-write", "argo", "downloads", "play"}
+for tmpl in cloud["templates"]:
+    key = tmpl["label"]
+    mode = key.removeprefix("orblivio-")
+    expected = access.pop(mode)
+    check(key not in profiles and tmpl["nodeUsageMode"] == "EXCLUSIVE", key)
+    profiles.add(key)
+    identity = {"android": "android", "publicar": "promotion"}.get(mode, "coordinator")
+    check(tmpl["serviceAccount"] == "orblivio-" + identity, key)
+    sa = resource("ServiceAccount", tmpl["serviceAccount"])
+    check(sa["automountServiceAccountToken"] is False and sa["metadata"]["namespace"] == "ci-release", key)
+    pod = yaml.safe_load(tmpl["yaml"])
+    check(pod["metadata"]["labels"]["ci.kaehm.dev/role"] == ("android" if mode == "android" else "coordinator"), key)
+    spec = pod["spec"]
+    check(spec["automountServiceAccountToken"] is False and spec["securityContext"]["runAsNonRoot"], key)
+    check(spec["nodeSelector"] == {"kubernetes.io/hostname": "worker-1"}, key)
+    volumes = {v["name"]: v for v in spec["volumes"]}
+    check(set(volumes) == expected, key + " volumes")
+    for name, volume in volumes.items():
+        if name == "state":
+            check(volume["persistentVolumeClaim"] == {"claimName": "orblivio-releases"}, key)
+        elif name in ("kube", "play"):
+            token = volume["projected"]["sources"][0]["serviceAccountToken"]
+            check(token.get("audience") == ("orblivio-play" if name == "play" else None) and
+                  token["expirationSeconds"] <= 3600, key + " projection")
+        else:
+            check(volume["secret"] == {"secretName": "orblivio-" + name, "defaultMode": 288}, key)
+    inbound, tools = spec["containers"]
+    check(inbound["name"] == "jnlp" and not inbound.get("volumeMounts") and tools["name"] == "tools", key)
+    for c in (inbound, tools):
+        sec = c["securityContext"]
+        check(sec["runAsUser"] == 1000 and not sec["allowPrivilegeEscalation"] and
+              sec["capabilities"]["drop"] == ["ALL"] and re.search(r"@sha256:[a-f0-9]{64}$", c["image"]), key)
+    check({v["name"] for v in tools["volumeMounts"]} == expected, key + " mounts")
+    for mount in tools["volumeMounts"]:
+        check(mount.get("readOnly", False) == (mount["name"] != "state"), key + " access")
+check(not access, "Missing release profiles")
+# Check both the producer and the largest coordinator concurrently, including jnlp.
+def quantity(v, suffix):
+    return int(v.removesuffix(suffix))
+
+limits = {}
+for tmpl in cloud["templates"]:
+    containers = yaml.safe_load(tmpl["yaml"])["spec"]["containers"]
+    entries = [c["resources"]["limits"] for c in containers]
+    limits[tmpl["label"]] = (
+        sum(quantity(c["cpu"], "m") for c in entries),
+        sum(quantity(c["memory"], "Gi") * 1024 if c["memory"].endswith("Gi")
+            else quantity(c["memory"], "Mi") for c in entries),
+        sum(quantity(c["ephemeral-storage"], "Gi") for c in entries))
+android = limits.pop("orblivio-android")
+quota = resource("ResourceQuota", "release-cap")["spec"]["hard"]
+ceiling = (int(quota["limits.cpu"]) * 1000, quantity(quota["limits.memory"], "Gi") * 1024,
+           quantity(quota["limits.ephemeral-storage"], "Gi"))
+check(quota["pods"] == "2" and all(a + b <= cap for coordinator in limits.values()
+      for a, b, cap in zip(coordinator, android, ceiling)), "Release quota too small")
+reader = list(yaml.safe_load_all((root / "ops/orblivio-release-read.yaml").read_text(encoding="utf8")))
+check(len(reader) == 6, "Unexpected release RBAC")
+for obj in reader:
+    check(obj["metadata"]["namespace"] in {"kube-system", "argocd", "comunidades-prod"}, "Release boundary")
+    if obj["kind"] == "Role":
+        check(all(rule["verbs"] == (["list"] if rule["resources"] == ["pods"] else ["get"])
+                  and rule["resources"][0] in {"pods","deployments","services","applications"}
+                  for rule in obj["rules"]), "Only allow release observations")
+    else:
+        check(obj["kind"] == "RoleBinding" and obj["roleRef"]["name"] == "orblivio-release-read"
+              and obj["subjects"] == [{"kind": "ServiceAccount", "name": "orblivio-" + name,
+                  "namespace": "ci-release"} for name in ("coordinator", "promotion")], "Release identities")
 check(set(resource("SealedSecret", "jenkins-ci-app")["spec"]["encryptedData"]) == {"CI_APP_ID", "CI_APP_KEY"}, "CI keys")
 json.loads(resource("ConfigMap", "jenkins-dashboard")["data"]["jenkins.json"])
 print(f"Verified {len(docs)} resources, {len(plugins)} plugin pins and {len(profiles)} agent profiles.")

@@ -65,18 +65,20 @@ pipelineJob('library-source') {
         }
     }
     definition {
-        cpsScm {
-            scm {
-                git {
-                    remote {
-                        url('https://github.com/KAeHM/jenkins-shared-library.git')
-                        credentials('kaehm-library')
-                    }
-                    branch('*/main')
-                }
-            }
-            scriptPath('Jenkinsfile')
-            lightweight(false)
+        // Keep the webhook smoke check, but do not run a mutable SCM Jenkinsfile
+        // on a controller that can provision release agents.
+        cps {
+            sandbox()
+            script("""@Library('kaehm-ci') _
+ciAgent('python', 10) {
+    checkout changelog: true, poll: true, scm: [
+        \$class: 'GitSCM', branches: [[name: '*/main']],
+        userRemoteConfigs: [[url: 'https://github.com/KAeHM/jenkins-shared-library.git',
+            credentialsId: 'kaehm-library']]
+    ]
+    sh 'python3 -I -B -m unittest discover -s tests'
+}
+""")
         }
     }
 }
@@ -102,7 +104,7 @@ pipelineJob('orblivio-image') {
     description('Imagem privada de uma main verificada. Não publica releases nem altera os ambientes.')
     logRotator { daysToKeep(30); numToKeep(100) }
     parameters {
-        stringParam('REVISION', '', 'image2:SHA:TREE recebido do job de release')
+        stringParam('REVISION', '', 'image2:SHA:TREE ou compile2:SHA:TREE sem envio ao ECR, recebido do job de release')
     }
     definition {
         cps {
@@ -117,10 +119,10 @@ orblivioImage(params.REVISION)
 
 pipelineJob('orblivio-release') {
     properties { disableConcurrentBuilds() }
-    description('Entrega da main aprovada no Docker local. Mudanças de infraestrutura exigem operação manual.')
+    description('Entrega manual em Kubernetes com build Windows efêmero no GitHub Actions e recibo Docker. Mudanças de infraestrutura exigem operação manual.')
     logRotator { daysToKeep(90); numToKeep(100) }
     parameters {
-        choiceParam('MODE', ['validar', 'preparar', 'publicar'], 'Validar executa os testes básicos. Preparar gera pacotes privados. Publicar libera os três canais.')
+        choiceParam('MODE', ['validar', 'compilar', 'preparar', 'publicar'], 'Validar executa os testes básicos. Compilar testa os três builds sem enviar imagem ao ECR. Preparar envia a imagem privada. Publicar libera os três canais.')
         stringParam('REVISION', '', 'SHA completo do commit atual da main')
         textParam('DOCKER_RECEIPT', '', 'Conteúdo do JSON produzido por pnpm ci:docker na árvore escolhida')
     }
