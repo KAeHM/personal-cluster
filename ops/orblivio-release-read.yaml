@@ -1,0 +1,92 @@
+# Aplicação manual pelo operador do cluster, fora do Kustomize do Jenkins.
+# A migração mantém orblivio-windows-check intacta durante a transição.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: orblivio-release-read
+  namespace: argocd
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: [applications]
+    resourceNames: [comunidades-prod]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: orblivio-release-read
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: orblivio-release-read
+subjects:
+  - kind: ServiceAccount
+    name: orblivio-coordinator
+    namespace: ci-release
+  - kind: ServiceAccount
+    name: orblivio-promotion
+    namespace: ci-release
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: orblivio-release-read
+  namespace: comunidades-prod
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    resourceNames: [orblivio-br-rw]
+    verbs: [get]
+  - apiGroups: ["apps"]
+    resources: [deployments]
+    resourceNames: [comunidades-web]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: orblivio-release-read
+  namespace: comunidades-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: orblivio-release-read
+subjects:
+  - kind: ServiceAccount
+    name: orblivio-coordinator
+    namespace: ci-release
+  - kind: ServiceAccount
+    name: orblivio-promotion
+    namespace: ci-release
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: orblivio-release-read
+  namespace: kube-system
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    resourceNames: [orblivio-br-dns]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: orblivio-release-read
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: orblivio-release-read
+subjects:
+  - kind: ServiceAccount
+    name: orblivio-coordinator
+    namespace: ci-release
+  - kind: ServiceAccount
+    name: orblivio-promotion
+    namespace: ci-release

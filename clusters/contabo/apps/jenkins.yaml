@@ -9,6 +9,7 @@ spec:
   destinations:
     - {namespace: ci-system, server: "https://kubernetes.default.svc"}
     - {namespace: ci-build, server: "https://kubernetes.default.svc"}
+    - {namespace: ci-release, server: "https://kubernetes.default.svc"}
   clusterResourceWhitelist:
     - {group: "", kind: Namespace}
     - {group: scheduling.k8s.io, kind: PriorityClass}

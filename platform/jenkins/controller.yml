@@ -18,17 +18,7 @@ jenkins:
             name: "KAeHM"
             permissions:
               - "Overall/Administer"
-  nodes:
-    - permanent:
-        name: "orblivio-windows-release"
-        nodeDescription: "Windows x64 dedicado a entregas manuais da main"
-        remoteFS: 'C:\Jenkins'
-        mode: EXCLUSIVE
-        numExecutors: 1
-        launcher:
-          inbound:
-            workDirSettings:
-              disabled: false
+  nodes: []
   clouds:
     - kubernetes:
         name: "kubernetes"
@@ -830,6 +820,264 @@ jenkins:
                     value: /tmp/ci-home
                   - name: CI
                     value: 'true'
+    - kubernetes:
+        name: "kubernetes-release"
+        serverUrl: "https://kubernetes.default.svc"
+        namespace: "ci-release"
+        jenkinsUrl: "http://jenkins.ci-system.svc.cluster.local:8080/"
+        webSocket: true
+        containerCapStr: "2"
+        connectTimeout: 15
+        readTimeout: 45
+        maxRequestsPerHostStr: "16"
+        podLabels:
+          - key: "ci.kaehm.dev/agent"
+            value: "jenkins"
+        restrictedPssSecurityContext: true
+        templates:
+          - name: orblivio-validar
+            id: release-validar
+            label: orblivio-validar
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: orblivio-coordinator
+            activeDeadlineSeconds: 18900
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                labels: {ci.kaehm.dev/role: coordinator}
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext: {runAsNonRoot: true, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+                nodeSelector: {kubernetes.io/hostname: worker-1}
+                volumes:
+                - {name: git-read, secret: {secretName: orblivio-git-read, defaultMode: 288}}
+                - name: kube
+                  projected:
+                    defaultMode: 288
+                    sources:
+                    - serviceAccountToken: {path: token, expirationSeconds: 3600}
+                    - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+                    - downwardAPI:
+                        items:
+                        - path: namespace
+                          fieldRef: {apiVersion: v1, fieldPath: metadata.namespace}
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  workingDir: /home/jenkins/agent
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 200Mi}
+                    limits: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  workingDir: /home/jenkins/agent
+                  command: ["/bin/sh", "-c"]
+                  args: ["exec sleep 19800"]
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 350m, memory: 768Mi, ephemeral-storage: 2Gi}
+                    limits: {cpu: 1000m, memory: 2Gi, ephemeral-storage: 12Gi}
+                  env:
+                  - {name: HOME, value: /tmp/ci-home}
+                  - {name: CI, value: "true"}
+                  volumeMounts:
+                  - {name: git-read, mountPath: /run/orblivio/git-read, readOnly: true}
+                  - {name: kube, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+          - name: orblivio-preparar
+            id: release-preparar
+            label: orblivio-preparar
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: orblivio-coordinator
+            activeDeadlineSeconds: 18900
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                labels: {ci.kaehm.dev/role: coordinator}
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext: {runAsNonRoot: true, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+                nodeSelector: {kubernetes.io/hostname: worker-1}
+                volumes:
+                - {name: git-read, secret: {secretName: orblivio-git-read, defaultMode: 288}}
+                - {name: desktop, secret: {secretName: orblivio-desktop, defaultMode: 288}}
+                - {name: actions, secret: {secretName: orblivio-actions, defaultMode: 288}}
+                - {name: registry, secret: {secretName: orblivio-registry, defaultMode: 288}}
+                - {name: state, persistentVolumeClaim: {claimName: orblivio-releases}}
+                - name: kube
+                  projected:
+                    defaultMode: 288
+                    sources:
+                    - serviceAccountToken: {path: token, expirationSeconds: 3600}
+                    - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+                    - downwardAPI:
+                        items:
+                        - path: namespace
+                          fieldRef: {apiVersion: v1, fieldPath: metadata.namespace}
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  workingDir: /home/jenkins/agent
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 200Mi}
+                    limits: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  workingDir: /home/jenkins/agent
+                  command: ["/bin/sh", "-c"]
+                  args: ["exec sleep 19800"]
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 350m, memory: 768Mi, ephemeral-storage: 2Gi}
+                    limits: {cpu: 1000m, memory: 2Gi, ephemeral-storage: 12Gi}
+                  env:
+                  - {name: HOME, value: /tmp/ci-home}
+                  - {name: CI, value: "true"}
+                  volumeMounts:
+                  - {name: git-read, mountPath: /run/orblivio/git-read, readOnly: true}
+                  - {name: desktop, mountPath: /run/orblivio/desktop, readOnly: true}
+                  - {name: actions, mountPath: /run/orblivio/actions, readOnly: true}
+                  - {name: registry, mountPath: /run/orblivio/registry, readOnly: true}
+                  - {name: kube, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+                  - {name: state, mountPath: /releases}
+          - name: orblivio-publicar
+            id: release-publicar
+            label: orblivio-publicar
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: orblivio-promotion
+            activeDeadlineSeconds: 18900
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                labels: {ci.kaehm.dev/role: coordinator}
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext: {runAsNonRoot: true, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+                nodeSelector: {kubernetes.io/hostname: worker-1}
+                volumes:
+                - {name: git-read, secret: {secretName: orblivio-git-read, defaultMode: 288}}
+                - {name: desktop, secret: {secretName: orblivio-desktop, defaultMode: 288}}
+                - {name: actions, secret: {secretName: orblivio-actions, defaultMode: 288}}
+                - {name: registry, secret: {secretName: orblivio-registry, defaultMode: 288}}
+                - {name: argo, secret: {secretName: orblivio-argo, defaultMode: 288}}
+                - {name: downloads, secret: {secretName: orblivio-downloads, defaultMode: 288}}
+                - {name: git-write, secret: {secretName: orblivio-git-write, defaultMode: 288}}
+                - {name: state, persistentVolumeClaim: {claimName: orblivio-releases}}
+                - name: kube
+                  projected:
+                    defaultMode: 288
+                    sources:
+                    - serviceAccountToken: {path: token, expirationSeconds: 3600}
+                    - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+                    - downwardAPI:
+                        items:
+                        - path: namespace
+                          fieldRef: {apiVersion: v1, fieldPath: metadata.namespace}
+                - name: play
+                  projected:
+                    defaultMode: 288
+                    sources:
+                    - serviceAccountToken: {path: token, expirationSeconds: 1200, audience: orblivio-play}
+                    - configMap: {name: orblivio-play, items: [{key: audience, path: audience}]}
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  workingDir: /home/jenkins/agent
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 200Mi}
+                    limits: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  workingDir: /home/jenkins/agent
+                  command: ["/bin/sh", "-c"]
+                  args: ["exec sleep 19800"]
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 350m, memory: 768Mi, ephemeral-storage: 2Gi}
+                    limits: {cpu: 1000m, memory: 2Gi, ephemeral-storage: 12Gi}
+                  env:
+                  - {name: HOME, value: /tmp/ci-home}
+                  - {name: CI, value: "true"}
+                  - {name: ORBLIVIO_ARGO_TOKEN_FILE, value: /run/orblivio/argo/token}
+                  volumeMounts:
+                  - {name: git-read, mountPath: /run/orblivio/git-read, readOnly: true}
+                  - {name: desktop, mountPath: /run/orblivio/desktop, readOnly: true}
+                  - {name: actions, mountPath: /run/orblivio/actions, readOnly: true}
+                  - {name: registry, mountPath: /run/orblivio/registry, readOnly: true}
+                  - {name: argo, mountPath: /run/orblivio/argo, readOnly: true}
+                  - {name: downloads, mountPath: /run/orblivio/downloads, readOnly: true}
+                  - {name: git-write, mountPath: /run/orblivio/git-write, readOnly: true}
+                  - {name: kube, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+                  - {name: state, mountPath: /releases}
+                  - {name: play, mountPath: /run/orblivio/play, readOnly: true}
+          - name: orblivio-android
+            id: release-android
+            label: orblivio-android
+            nodeUsageMode: EXCLUSIVE
+            serviceAccount: orblivio-android
+            activeDeadlineSeconds: 7200
+            slaveConnectTimeout: 900
+            showRawYaml: false
+            yaml: |
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                labels: {ci.kaehm.dev/role: android}
+              spec:
+                automountServiceAccountToken: false
+                enableServiceLinks: false
+                priorityClassName: jenkins-disposable
+                terminationGracePeriodSeconds: 10
+                securityContext: {runAsNonRoot: true, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+                nodeSelector: {kubernetes.io/hostname: worker-1}
+                volumes:
+                - {name: android, secret: {secretName: orblivio-android, defaultMode: 288}}
+                containers:
+                - name: jnlp
+                  image: jenkins/inbound-agent:latest-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990
+                  workingDir: /home/jenkins/agent
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 200Mi}
+                    limits: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+                - name: tools
+                  image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+                  workingDir: /home/jenkins/agent
+                  command: ["/bin/sh", "-c"]
+                  args: ["exec sleep 19800"]
+                  securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                  resources:
+                    requests: {cpu: 2000m, memory: 5Gi, ephemeral-storage: 18Gi}
+                    limits: {cpu: 3500m, memory: 7Gi, ephemeral-storage: 45Gi}
+                  env:
+                  - {name: HOME, value: /tmp/ci-home}
+                  - {name: CI, value: "true"}
+                  - {name: ANDROID_LICENSES_DIR, value: /run/orblivio/android}
+                  - {name: ORBITA_ANDROID_KEYSTORE, value: /run/orblivio/android/upload.keystore}
+                  - {name: ORBITA_ANDROID_PASSWORD_FILE, value: /run/orblivio/android/password}
+                  - {name: GRADLE_OPTS, value: "-Dorg.gradle.workers.max=2"}
+                  volumeMounts:
+                  - {name: android, mountPath: /run/orblivio/android, readOnly: true}
 credentials:
   system:
     domainCredentials:
@@ -863,7 +1111,7 @@ unclassified:
   globalUntrustedLibraries:
     libraries:
       - name: kaehm-ci
-        defaultVersion: "a275e09087cd24ceaabe2ac6b6b2ab85142c72b6"
+        defaultVersion: "ce3f7f81230d3734b464c5f4007a000c9d5b86cb"
         implicit: false
         allowVersionOverride: false
         retriever:
